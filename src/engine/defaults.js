@@ -50,7 +50,7 @@ export const ACCOUNT_TYPES = {
   savings: 'Savings',
   investment: 'Investment',
   tax_reserve: 'Tax reserve',
-  debt: 'Debt / credit',
+  debt: 'Debt (credit card, loan, overdraft…)',
   business: 'Business bank',
   trading: 'Trading account',
 };
@@ -82,11 +82,12 @@ const cat = (id, name, groupId, kind, tier, amount, extra = {}) => ({
 
 export function defaultConfig() {
   return {
-    version: 1,
+    version: 2,
     nav: [
       { id: 'overview', label: 'Overview', visible: true, pinned: true },
       { id: 'budget', label: 'Personal Budget', visible: true, pinned: true },
       { id: 'personal', label: 'Personal Finances', visible: true, pinned: false },
+      { id: 'debts', label: 'Debts', visible: true, pinned: false },
       { id: 'income', label: 'Income', visible: true, pinned: true },
       { id: 'businesses', label: 'Businesses', visible: true, pinned: true },
       { id: 'bizexp', label: 'Business Expenses', visible: true, pinned: false },
@@ -158,7 +159,7 @@ export function defaultConfig() {
       ['food_shop', 'Food shopping', 'food'], ['eating_out', 'Eating out', 'discretionary'], ['shopping', 'Personal shopping', 'discretionary'],
       ['entertainment', 'Entertainment', 'discretionary'], ['haircut', 'Haircuts', 'haircut'], ['hair', 'Hair maintenance', 'hair_retwist'],
       ['gym', 'Gym', 'gym'], ['spotify', 'Spotify', 'spotify'], ['travel', 'Travel to Marston', 'marston_travel'],
-      ['mum', 'Payments to Mum', 'mum'], ['phone', 'Phone', 'phone'], ['other_personal', 'Other personal purchases', null],
+      ['mum', 'Payments to Mum', 'mum'], ['phone', 'Phone', 'phone'], ['debt_interest', 'Debt interest and charges', null], ['other_personal', 'Other personal purchases', null],
     ].map(([id, name, budgetCategoryId]) => ({ id, name, budgetCategoryId, archived: false })),
     budget: {
       groups: [
@@ -223,4 +224,26 @@ export function emptyState() {
     txns: [],
     snapshots: [],
   };
+}
+
+// Bring a saved configuration up to date without touching anything the user has set.
+export function migrateConfig(stored) {
+  const d = defaultConfig();
+  if (!stored) return d;
+  const out = { ...d, ...JSON.parse(JSON.stringify(stored)) };
+  for (const k of ['atm', 'tax', 'snapshots', 'surplusRule', 'savingsRule', 'emergencyFund', 'tierLabels']) out[k] = { ...d[k], ...(stored[k] || {}) };
+  out.taxRules = { ...d.taxRules, ...(stored.taxRules || {}) };
+  if ((stored.version || 1) < 2) {
+    // v2: Debts section and an "interest and charges" spending category
+    if (!out.nav.some((n) => n.id === 'debts')) {
+      const i = out.nav.findIndex((n) => n.id === 'personal');
+      out.nav.splice(i >= 0 ? i + 1 : out.nav.length, 0, { id: 'debts', label: 'Debts', visible: true, pinned: false });
+    }
+    if (!out.personalCategories.some((c) => c.id === 'debt_interest')) {
+      const i = out.personalCategories.findIndex((c) => c.id === 'other_personal');
+      out.personalCategories.splice(i >= 0 ? i : out.personalCategories.length, 0, { id: 'debt_interest', name: 'Debt interest and charges', budgetCategoryId: null, archived: false });
+    }
+    out.version = 2;
+  }
+  return out;
 }

@@ -10,6 +10,7 @@ import { reports, openSnapshot, manualSnapshot, timelineCSV, runReport } from '.
 import { settings, editorAction } from './views/settings.js';
 import { setup, saveSetup } from './views/setup.js';
 import { searchView, openSearchResult, rememberSearch } from './views/search.js';
+import { debts, addDebt, editDebt } from './views/debts.js';
 import { demoState } from './demo.js';
 
 const REAL_DB = 'fcc-real', DEMO_DB = 'fcc-demo';
@@ -23,6 +24,7 @@ const ICONS = {
   budget: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/>'),
   personal: SVG('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>'),
   income: SVG('<path d="M12 4v12M6 11l6 6 6-6M5 20h14"/>'),
+  debts: SVG('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/><path d="M16 13l3 3M19 13l-3 3"/>'),
   businesses: SVG('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>'),
   bizexp: SVG('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
   tax: SVG('<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>'),
@@ -32,7 +34,7 @@ const ICONS = {
   settings: SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   more: SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
 };
-const SHORT = { overview: 'Overview', budget: 'Budget', personal: 'Personal', income: 'Income', businesses: 'Business', bizexp: 'Expenses', tax: 'Tax', savings: 'Savings', atm: 'ATM', reports: 'Reports', settings: 'Settings' };
+const SHORT = { overview: 'Overview', budget: 'Budget', personal: 'Personal', debts: 'Debts', income: 'Income', businesses: 'Business', bizexp: 'Expenses', tax: 'Tax', savings: 'Savings', atm: 'ATM', reports: 'Reports', settings: 'Settings' };
 const DEFAULT_LABELS = Object.fromEntries(E.defaultConfig().nav.map((n) => [n.id, n.label]));
 const shortLabel = (n) => (n.label === DEFAULT_LABELS[n.id] && SHORT[n.id]) || (n.label.length > 10 ? n.label.split(' ')[0] : n.label);
 
@@ -48,6 +50,7 @@ function renderView({ view, param }) {
     case 'overview': return V.overview();
     case 'budget': return V.budget();
     case 'personal': return V.personal();
+    case 'debts': return debts();
     case 'income': return V.income();
     case 'businesses': return B.businesses();
     case 'biz': return B.bizDashboard(param);
@@ -106,13 +109,22 @@ async function afterRender() {
 
 // ---------- quick add & more ----------
 function quickAdd() {
-  const items = [['expense', 'Personal expense', '£'], ['lime', 'Lime weekly payment', '🛴'], ['biz_expense', 'Business expense', '🧾'], ['paye', 'Marston pay', '↓'], ['biz_income', 'Other business income', '▤'], ['income', 'Other income', '+'], ['fund', 'Fund budget', '◔'], ['transfer', 'Transfer / saving', '⇄'], ['valuation', 'Portfolio valuation', '⛁'], ['interest', 'Interest', '%'], ['tax_payment', 'Tax payment', '§']];
+  const items = [['expense', 'Personal expense', '£'], ['debtpay', 'Debt repayment', '⇢'], ['debtadd', 'Add a debt', '−'], ['lime', 'Lime weekly payment', '🛴'], ['biz_expense', 'Business expense', '🧾'], ['paye', 'Marston pay', '↓'], ['biz_income', 'Other business income', '▤'], ['income', 'Other income', '+'], ['fund', 'Fund budget', '◔'], ['transfer', 'Transfer / saving', '⇄'], ['valuation', 'Portfolio valuation', '⛁'], ['interest', 'Interest', '%'], ['tax_payment', 'Tax payment', '§']];
   const el = openSheet(`<div class="quick">${items.map(([k, l, i]) => `<button data-q="${k}"><i aria-hidden="true">${i}</i>${esc(l)}</button>`).join('')}</div>`, { title: 'Add' });
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; closeSheet(el); if (b.dataset.q === 'fund') openAllocation(); else openForm(b.dataset.q); });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; closeSheet(el); if (b.dataset.q === 'fund') openAllocation(); else if (b.dataset.q === 'debtadd') addDebt(); else if (b.dataset.q === 'debtpay') debtPay(); else openForm(b.dataset.q); });
 }
 function moreMenu() {
   const el = openSheet(`<ul class="menu">${C().nav.filter((n) => n.visible).map((n) => `<li><a href="#/${n.id}">${ICONS[n.id] || ICONS.more}${esc(n.label)}<span>›</span></a></li>`).join('')}</ul>`, { title: 'Sections' });
   el.addEventListener('click', (e) => { if (e.target.closest('a')) closeSheet(el); });
+}
+
+// ---------- debts ----------
+const curAcc = () => C().accounts.find((a) => a.owner === 'personal' && a.type === 'current' && !a.archived)?.id;
+const debtAcc = (id) => C().accounts.find((a) => a.id === id) || C().accounts.find((a) => E.isDebt(a) && !a.archived);
+function debtPay(id) {
+  const d = debtAcc(id);
+  if (!d) { toast('Add the debt first'); return addDebt(); }
+  return openForm('transfer', { preset: { fromAccountId: curAcc(), toAccountId: d.id, amount: d.payment || null, description: `Repayment – ${d.name}` }, title: 'Debt repayment' });
 }
 
 // ---------- event delegation ----------
@@ -120,6 +132,12 @@ const ACTIONS = {
   go: (b) => { if (b.dataset.filter) ui.bizexpFilter = b.dataset.filter; if (b.dataset.tab) ui.reportsTab = b.dataset.tab; closeAllSheets(); location.hash = '#/' + b.dataset.to; },
   new: (b) => openForm(b.dataset.type, { preset: b.dataset.preset ? JSON.parse(b.dataset.preset) : null }),
   quick: quickAdd,
+  'debt-add': () => addDebt(),
+  'debt-edit': (b) => editDebt(b.dataset.id),
+  'debt-pay': (b) => debtPay(b.dataset.id),
+  'debt-spend': (b) => openForm('expense', { preset: { accountId: b.dataset.id }, title: `Spending on ${debtAcc(b.dataset.id)?.name}` }),
+  'debt-charge': (b) => { const d = debtAcc(b.dataset.id); openForm('expense', { preset: { accountId: d.id, categoryId: 'debt_interest', budgetCategoryId: '', merchant: d.lender || d.name, description: 'Interest / charge' }, title: `Interest or charge – ${d.name}` }); },
+  'debt-balance': (b) => openForm('debt_balance', { preset: { accountId: b.dataset.id, owed: E.debtSummary(S(), today(), { includeArchived: true }).debts.find((x) => x.account.id === b.dataset.id)?.owed } }),
   more: moreMenu,
   fund: (b) => openAllocation({ sourceId: b.dataset.source || null, month: ui.month }),
   'open-txn': (b) => openRecord(b.dataset.id),

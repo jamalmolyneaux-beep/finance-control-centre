@@ -39,7 +39,7 @@ export function searchView() {
 export function openSearchResult(type, id) {
   switch (type) {
     case 'record': case 'evidence': return app.openRecord(id);
-    case 'account': { const a = C().accounts.find((x) => x.id === id); location.hash = a && (a.type === 'savings' || a.type === 'investment') ? '#/savings' : a?.owner !== 'personal' ? (a.owner === C().atm.businessId ? '#/atm' : `#/biz/${a.owner}`) : '#/personal'; return null; }
+    case 'account': { const a = C().accounts.find((x) => x.id === id); location.hash = a?.type === 'debt' ? '#/debts' : a && (a.type === 'savings' || a.type === 'investment') ? '#/savings' : a?.owner !== 'personal' ? (a.owner === C().atm.businessId ? '#/atm' : `#/biz/${a.owner}`) : '#/personal'; return null; }
     case 'budget_category': case 'budget_heading': location.hash = '#/settings/budget'; return null;
     case 'business': location.hash = id === C().atm.businessId ? '#/atm' : `#/biz/${id}`; return null;
     case 'expense_category': location.hash = '#/settings/businesses'; return null;

@@ -22,7 +22,7 @@ const DEFS = {
     { name: 'merchant', label: 'Merchant or recipient', list: 'dl-merchants' },
     { name: 'categoryId', label: 'Spending category', type: 'select', options: [['', 'Uncategorised'], ...live(C().personalCategories).map((c) => [c.id, c.name])], onChange: true },
     { name: 'budgetCategoryId', label: 'Counts against budget line', type: 'select', options: budgetOpts(E.monthOf(d.date || today())) },
-    { name: 'accountId', label: 'Paid from', type: 'select', options: personalAccs(), required: true },
+    { name: 'accountId', label: 'Paid from', type: 'select', options: personalAccs(), required: true, hint: 'Paid by credit card or another debt? Choose it here: the amount is added to what you owe and counted as spending once.' },
     { name: 'payDate', label: 'Payment date, if different', type: 'date' },
     { name: 'description', label: 'Description' },
     { name: 'recurring', label: 'Recurring payment', type: 'checkbox' },
@@ -113,6 +113,12 @@ const DEFS = {
     { name: 'amount', label: 'Current value', type: 'money', required: true, hint: 'Gains and losses are worked out from this. They are never counted as income.' },
     { name: 'notes', label: 'Notes / asset breakdown', type: 'textarea' },
   ],
+  debt_balance: () => [
+    { name: 'accountId', label: 'Debt', type: 'select', options: accOpts((a) => a.type === 'debt' && a.owner === 'personal'), required: true },
+    { name: 'date', label: 'Balance date', type: 'date', required: true, hint: 'e.g. the statement date' },
+    { name: 'owed', label: 'Amount owed on that date', type: 'money', required: true, hint: 'Sets the balance to this figure. Use it to match your statement or lender’s app.' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
   interest: () => [
     { name: 'accountId', label: 'Account', type: 'select', options: accOpts((a) => a.owner === 'personal' && ['savings', 'current'].includes(a.type)), required: true },
     { name: 'date', label: 'Date paid', type: 'date', required: true },
@@ -140,12 +146,13 @@ function setAsideFields(d) {
   ];
 }
 
-const FORM_KIND = { expense: 'expense', biz_expense: 'biz_expense', paye: 'income', lime: 'biz_income', biz_income: 'biz_income', income: 'income', transfer: 'transfer', valuation: 'valuation', interest: 'interest', tax_payment: 'tax_payment' };
-export const FORM_TITLES = { expense: 'Personal expense', biz_expense: 'Business expense', paye: 'Marston / PAYE pay', lime: 'Lime weekly payment', biz_income: 'Business income', income: 'Other income', transfer: 'Transfer between accounts', valuation: 'Portfolio valuation', interest: 'Interest received', tax_payment: 'Tax payment' };
+const FORM_KIND = { expense: 'expense', biz_expense: 'biz_expense', paye: 'income', lime: 'biz_income', biz_income: 'biz_income', income: 'income', transfer: 'transfer', valuation: 'valuation', debt_balance: 'valuation', interest: 'interest', tax_payment: 'tax_payment' };
+export const FORM_TITLES = { expense: 'Personal expense', biz_expense: 'Business expense', paye: 'Marston / PAYE pay', lime: 'Lime weekly payment', biz_income: 'Business income', income: 'Other income', transfer: 'Transfer between accounts', valuation: 'Portfolio valuation', debt_balance: 'Update debt balance', interest: 'Interest received', tax_payment: 'Tax payment' };
 
 export function formTypeOf(t) {
   if (t.kind === 'income') return t.classification === 'paye' ? 'paye' : 'income';
   if (t.kind === 'biz_income') return t.workType === 'lime_weekly' ? 'lime' : 'biz_income';
+  if (t.kind === 'valuation' && C().accounts.find((a) => a.id === t.accountId)?.type === 'debt') return 'debt_balance';
   return t.kind;
 }
 
@@ -180,6 +187,7 @@ function txnToForm(t) {
   const d = { ...t };
   if (t.kind === 'transfer' && (t.budgetCategoryId === undefined || t.budgetCategoryId === 'auto')) d.budgetCategoryId = 'auto';
   if (t.kind === 'expense' && t.budgetCategoryId === null) d.budgetCategoryId = '';
+  if (t.kind === 'valuation' && C().accounts.find((a) => a.id === t.accountId)?.type === 'debt') d.owed = -t.amount;
   if (t.breakdown) { d.b_moves = t.breakdown.moves; d.b_retrievals = t.breakdown.retrievals; d.b_street = t.breakdown.streetMoves; }
   return d;
 }
@@ -203,6 +211,7 @@ function formToTxn(type, v, base) {
   if (type === 'expense') out.budgetCategoryId = v.budgetCategoryId || null;
   if (type === 'transfer') out.budgetCategoryId = v.budgetCategoryId === 'auto' ? 'auto' : v.budgetCategoryId || null;
   if (type === 'tax_payment' && !v.accountId) out.accountId = null;
+  if (type === 'debt_balance') { out.amount = -(v.owed || 0); delete out.owed; }
   if (out.taxTreatment !== 'mixed') delete out.businessPct;
   for (const k of ['costSetAside', 'taxSetAside', 'fees', 'payeTax', 'payeNI', 'pension']) if (out[k] === null) out[k] = 0;
   return out;
@@ -212,10 +221,10 @@ const supplierList = () => [...new Set(S().txns.map((t) => t.supplier).filter(Bo
 const merchantList = () => [...new Set(S().txns.map((t) => t.merchant).filter(Boolean))];
 
 // Open an entry form. `existing` edits a record; `preset` pre-fills a new one.
-export function openForm(type, { existing = null, preset = null, onSaved = null } = {}) {
+export function openForm(type, { existing = null, preset = null, onSaved = null, title: customTitle = null } = {}) {
   let d = existing ? txnToForm(existing) : defaults(type, preset);
   let pendingFiles = [];
-  const title = (existing ? 'Edit: ' : '') + FORM_TITLES[type];
+  const title = (existing ? 'Edit: ' : '') + (customTitle || FORM_TITLES[type]);
   const el = openSheet('<form novalidate class="txn-form"></form>', { title });
   const form = el.querySelector('form');
 
@@ -302,7 +311,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null 
     pendingFiles = fi ? [...fi.files] : [];
     delete values.__files; delete values.__note;
     const data = formToTxn(type, values, existing ? txnToForm(existing) : d);
-    delete data.b_moves; delete data.b_retrievals; delete data.b_street;
+    delete data.b_moves; delete data.b_retrievals; delete data.b_street; if (type === 'debt_balance') delete data.owed;
     const btn = form.querySelector('[type=submit]'); btn.disabled = true;
     let res;
     if (existing) {

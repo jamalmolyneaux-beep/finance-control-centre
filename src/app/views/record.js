@@ -27,7 +27,7 @@ export function txnRow(t) {
 export function txnList(txns, { emptyMsg = 'Nothing recorded yet.', limit = 200 } = {}) {
   const sorted = txns.slice().sort((a, b) => ((E.effDate(b) || b.date) > (E.effDate(a) || a.date) ? 1 : (E.effDate(b) || b.date) < (E.effDate(a) || a.date) ? -1 : (b.createdAt > a.createdAt ? 1 : -1)));
   if (!sorted.length) return empty(emptyMsg);
-  return `<ul class="txns">${sorted.slice(0, limit).map(txnRow).join('')}</ul>${sorted.length > limit ? `<p class="muted small">Showing the latest ${limit} of ${sorted.length}. Use search to find older records.</p>` : ''}`;
+  return `<p class="tap-hint">Tap a record to view, edit, reverse or delete it.</p><ul class="txns">${sorted.slice(0, limit).map(txnRow).join('')}</ul>${sorted.length > limit ? `<p class="muted small">Showing the latest ${limit} of ${sorted.length}. Use search to find older records.</p>` : ''}`;
 }
 
 const label = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
@@ -66,12 +66,13 @@ export async function openRecord(id) {
     ${avail ? `<p class="note">Personal money available from this payment: <b>${money(avail)}</b> · allocated to the budget: ${money(used)} · unallocated: ${money(avail - used)}</p>` : ''}
     ${['expense', 'biz_expense', 'income', 'biz_income', 'tax_payment', 'transfer'].includes(t.kind) ? `<h3>Evidence</h3><div class="evidence">${(t.attachments || []).map((a) => `<div class="ev" data-att="${esc(a.id)}"><div class="ev-prev" data-prev="${esc(a.id)}">…</div><div><b>${esc(a.name)}</b><small>Uploaded ${esc(E.fmtDate(a.uploadedAt.slice(0, 10)))} · ${Math.round(a.size / 1024)} KB</small><div class="row-btns left"><button class="btn sm" data-view="${esc(a.id)}">Open</button><button class="btn sm" data-unlink="${esc(a.id)}">Remove</button></div></div></div>`).join('') || `<p class="muted">${t.kind === 'biz_expense' ? 'No supporting evidence yet — this expense is flagged.' : 'No documents attached.'}</p>`}
       <label class="btn sm file-btn">Add evidence<input type="file" accept="image/*,application/pdf" multiple data-addfile hidden></label></div>` : ''}
+    <p class="muted small">Edit changes the record and keeps the old values below. Reverse takes it out of every total but keeps it. Delete removes it for good.</p>
     <h3>Audit trail</h3>
     <ol class="audit">${(t.history || []).slice().reverse().map((h) => `<li><b>${esc(h.action)}</b> ${esc(new Date(h.at).toLocaleString('en-GB'))}${h.note ? ` — ${esc(h.note)}` : ''}${h.before && Object.keys(h.before).length ? `<small>Previous values: ${Object.entries(h.before).map(([k, v]) => `${esc(label(k))} ${fmtVal(k, v)}`).join('; ')}</small>` : ''}</li>`).join('')}</ol>
     <div class="row-btns wrap">
       ${t.voided ? '<button class="btn" data-restore>Restore</button>' : '<button class="btn primary" data-edit>Edit</button>'}
       ${avail && !t.voided && used < avail ? '<button class="btn" data-fund>Allocate to budget</button>' : ''}
-      ${!t.voided ? '<button class="btn" data-reverse>Reverse</button>' : ''}
+      ${!t.voided ? '<button class="btn" data-reverse>Reverse (keep on record)</button>' : ''}
       <button class="btn danger ghost" data-delete>Delete permanently</button>
     </div>`, { title: 'Record' });
 

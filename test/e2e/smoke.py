@@ -113,8 +113,47 @@ def run():
         pg.fill('#q', 'Tesco'); pg.wait_for_timeout(600); pg.click('[data-act=search-open]'); pg.wait_for_selector('text=Receipt total corrected')
         pg.click('[data-close]')
 
+        # Debts: add, repay, interest, statement update, edit, delete
+        pg.goto(BASE + '#/debts'); pg.wait_for_selector('h1:has-text("Debts")')
+        pg.click('main [data-act=debt-add] >> nth=0')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=name]').fill('Barclaycard'); f.locator('[name=owed]').fill('1200'); f.locator('[name=asOf]').fill('2026-12-01'); f.locator('[name=rate]').fill('24')
+        f.locator('[name=payment]').fill('100'); f.locator('[name=paymentDay]').fill('5'); f.locator('[name=limit]').fill('3000')
+        f.locator('button.primary').click(); pg.wait_for_timeout(400)
+        assert '£1,200.00' in pg.inner_text('main'), 'debt owed shown'
+        pg.click('[data-act=debt-pay]'); f = pg.locator('.sheet form').last
+        assert f.locator('[name=amount]').input_value() == '100.00', 'repayment pre-filled with monthly payment'
+        f.locator('[name=date]').fill('2026-12-05'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+        assert '£1,100.00' in pg.inner_text('main'), 'repayment reduces owed'
+        pg.click('[data-act=debt-charge]'); f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('22.50'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+        assert '£1,122.50' in pg.inner_text('main'), 'interest increases owed'
+        pg.click('[data-act=debt-balance]'); f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-07'); f.locator('[name=owed]').fill('1150'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+        assert '£1,150.00' in pg.inner_text('main'), 'statement balance sets owed'
+        pg.screenshot(path=f'{SHOTS}/08-debts.png', full_page=True)
+        pg.click('[data-act=debt-edit]'); f = pg.locator('.sheet form').last
+        f.locator('[name=name]').fill('Barclaycard Platinum'); f.locator('button.primary').click(); pg.wait_for_timeout(400)
+        assert 'Barclaycard Platinum' in pg.inner_text('main')
+        # a debt with no activity can be deleted; one with activity is archived instead
+        pg.click('main [data-act=debt-add] >> nth=0'); f = pg.locator('.sheet form').last
+        f.locator('[name=name]').fill('Test loan'); f.locator('[name=owed]').fill('500'); f.locator('button.primary').click(); pg.wait_for_timeout(400)
+        pg.locator('section.debt', has_text='Test loan').locator('[data-act=debt-edit]').dispatch_event('click'); pg.wait_for_timeout(300)
+        pg.locator('.sheet [data-danger]').last.click(); pg.wait_for_timeout(200)
+        pg.locator('.sheet [data-yes]').last.click(); pg.wait_for_timeout(500)
+        assert 'Test loan' not in pg.inner_text('main'), 'unused debt deleted'
+        pg.goto(BASE + '#/personal'); pg.wait_for_timeout(300)
+        assert 'Barclaycard Platinum' in pg.inner_text('main') and '£1,150.00' in pg.inner_text('main')
+        # interest record found by search, editable and reversible
+        pg.fill('#q', 'Interest / charge'); pg.wait_for_timeout(600)
+        pg.click('[data-act=search-open] >> nth=0'); pg.wait_for_selector('text=Reverse (keep on record)')
+        pg.click('[data-reverse]'); f = pg.locator('.sheet form').last; f.locator('[name=v]').fill('Charge refunded'); f.locator('button.primary').click(); pg.wait_for_timeout(400)
+        pg.locator('.sheet [data-close]').last.click() if pg.locator('.sheet').count() else None
+        pg.goto(BASE + '#/debts'); pg.wait_for_timeout(300)
+        assert '£1,150.00' in pg.inner_text('main'), 'later statement balance still governs'
+
         # Visit every section
-        for v in ['overview', 'budget', 'personal', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
+        for v in ['overview', 'budget', 'personal', 'debts', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
             pg.goto(BASE + '#/' + v); pg.wait_for_timeout(250)
             assert 'Something went wrong' not in pg.inner_text('main'), v
         pg.goto(BASE + '#/tax'); pg.wait_for_timeout(200)

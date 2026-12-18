@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
 // Bump VERSION when releasing so phones pick up the new files.
-const VERSION = 'fcc-v1.0.0';
+const VERSION = 'fcc-v1.1.0';
 const FILES = [
   "./",
   "icons/icon-192.png",
@@ -15,6 +15,7 @@ const FILES = [
   "src/app/ui.js",
   "src/app/views/biz-views.js",
   "src/app/views/common.js",
+  "src/app/views/debts.js",
   "src/app/views/main-views.js",
   "src/app/views/record.js",
   "src/app/views/reports.js",
@@ -23,6 +24,7 @@ const FILES = [
   "src/app/views/setup.js",
   "src/engine/budget.js",
   "src/engine/business.js",
+  "src/engine/debts.js",
   "src/engine/defaults.js",
   "src/engine/exporter.js",
   "src/engine/index.js",

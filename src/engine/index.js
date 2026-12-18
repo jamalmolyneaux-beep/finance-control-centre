@@ -5,6 +5,7 @@ export * from './budget.js';
 export * from './business.js';
 export * from './tax.js';
 export * from './savings.js';
+export * from './debts.js';
 export * from './snapshots.js';
 export * from './search.js';
 export * from './exporter.js';

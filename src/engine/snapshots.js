@@ -52,7 +52,7 @@ export function metricDefs(state) {
   const d = [
     ['pos.netWorth', 'Personal net worth', 1, 'Position'], ['pos.cash', 'Personal cash', 1, 'Position'], ['pos.savings', 'Cash savings', 1, 'Position'],
     ['pos.emergency', 'Emergency savings', 1, 'Position'], ['pos.investments', 'Personal investments', 1, 'Position'], ['pos.taxReserve', 'Tax reserve held', 1, 'Position'],
-    ['pos.debts', 'Personal debts', 1, 'Position'], ['pos.combined', 'Combined personal + business (management)', 1, 'Position'],
+    ['pos.debts', 'Personal debts (owed, as a negative)', 1, 'Position'], ['pos.combined', 'Combined personal + business (management)', 1, 'Position'],
     ['atm.capital', 'ATM available trading capital', 1, 'ATM'], ['atm.internal', 'ATM internal capital balance', 0, 'ATM'],
     ['tax.forecast', 'Forecast self-assessment bill', 0, 'Tax'], ['tax.reserveNeeded', 'Additional reserve needed', -1, 'Tax'],
     ['biz.all.revenue', 'Combined business revenue', 1, 'Businesses'], ['biz.all.expenses', 'Combined business expenses', -1, 'Businesses'], ['biz.all.profit', 'Combined business profit', 1, 'Businesses'],

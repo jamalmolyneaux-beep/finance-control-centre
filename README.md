@@ -4,7 +4,7 @@ A mobile-first web app (installable PWA) for personal finances, the monthly budg
 
 - **No build step and no server.** It's plain HTML, CSS and ES modules, so it runs on GitHub Pages as it is.
 - **Your data stays on your device.** It's saved automatically in the browser's IndexedDB, including receipt photos and PDFs. Nothing is sent anywhere. Use **Settings → Your data → Full backup** regularly.
-- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 46 unit tests cover it. The interface only reads from it.
+- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 56 unit tests cover it. The interface only reads from it.
 
 ## Put it on GitHub Pages
 
@@ -38,6 +38,7 @@ src/engine/                calculation logic – no UI, fully unit-tested
   business.js              per-business P&L, weekly/monthly series, ATM ledger, high-water mark
   tax.js                   combined Income Tax, Class 4/Class 2, PAYE credit, forecast, reserve
   savings.js               savings accounts, emergency fund, £5,000 threshold proposal
+  debts.js                 debts owed, repayments, interest, payoff estimates, missed-payment flags
   snapshots.js             period/position figures, snapshots, restatements, comparisons
   search.js                global search index (records, evidence, structure, snapshots, reports)
   exporter.js              CSV (formula-injection safe), JSON backup/restore
@@ -53,6 +54,8 @@ sw.js, manifest.webmanifest  offline/PWA support
 - **Budget target vs funding vs spending vs cash** are four separate things. Allocating £300 to Food sets money aside; only a recorded expense or transfer counts as paid.
 - **Rolling funding.** Each income record makes an amount of *personal money available*: net pay for PAYE, and for business income the amount after business-cost and tax set-asides. You allocate it to budget lines, and the app refuses to allocate the same money twice. "Money I already hold" can also fund the budget, but it's never counted as income.
 - **Target changes are dated.** A new target applies from a chosen month, so past months, and snapshots, keep their original targets. Removing a category archives it from a month and keeps its history.
+- **Debts** (credit cards, loans, overdrafts, BNPL, car finance, money owed to family) are personal accounts with a negative balance. You add a debt with what you owe on a date. A repayment is a transfer, so it isn't spending. Card purchases count as spending once, when made. Interest and charges are spending in "Debt interest and charges". "Update balance" sets the amount owed from a statement. Payoff dates and interest are estimates from the APR and monthly payment. A debt with records is archived rather than deleted, so its history is kept.
+- **Opening balances are checkpoints.** A record dated before an account's opening balance still counts for spending, the budget, profit and tax, but doesn't change that account's balance, because the opening figure already includes it.
 - **Transfers** between your own accounts are never income or spending. A transfer to a savings, Trading 212 or ATM account counts against its linked budget line.
 - **ATM.** The £400 a month is a transfer to an ATM account: it counts against the budget's internal-capital line and the internal capital ledger, never as personal spending or an ATM expense. ATM costs paid from a personal account count as capital introduced.
 - **Tax.** Van and ATM P&Ls stay separate. Their *taxable* profits (allowable expenses only; mixed use at its business %; "requires review" excluded) are combined with PAYE gross pay before tax is worked out, so income moves through the bands correctly. Class 4 is charged on combined profits. PAYE tax deducted is credited once. Class 1 NI is shown separately and is never set against Class 4. Tax rules are data in Settings → Tax rules, so a new year is added without code changes.

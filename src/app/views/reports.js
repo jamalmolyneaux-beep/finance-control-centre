@@ -82,10 +82,10 @@ function timelineTab() {
     const d = E.monthEnd(m) < t ? E.monthEnd(m) : t;
     const p = E.personalPosition(S(), d);
     const pl = C().businesses.reduce((a, b) => { const x = E.businessPL(S(), b.id, m + '-01', d); return { r: a.r + x.revenue, e: a.e + x.expenses }; }, { r: 0, e: 0 });
-    return { m, nw: p.netWorth, cs: p.cash + p.savings, inv: p.investments, tax: p.taxReserve, atm: E.atmCapital(S(), d), rev: pl.r, exp: pl.e, prof: pl.r - pl.e, comb: p.netWorth + p.businessTotal };
+    return { m, debt: p.debts, nw: p.netWorth, cs: p.cash + p.savings, inv: p.investments, tax: p.taxReserve, atm: E.atmCapital(S(), d), rev: pl.r, exp: pl.e, prof: pl.r - pl.e, comb: p.netWorth + p.businessTotal };
   });
   const L = months.map((m) => E.monthLabel(m).replace(/ 20(\d\d)/, " '$1"));
-  return card('Personal position', lineChart(L, [{ label: 'Net worth', cls: 'c-prof', values: pts.map((p) => p.nw) }, { label: 'Cash + savings', cls: 'c-rev', values: pts.map((p) => p.cs) }, { label: 'Investments', cls: 'c-inv', values: pts.map((p) => p.inv) }, { label: 'Tax reserve', cls: 'c-tax', values: pts.map((p) => p.tax) }]) + '<p class="muted small">Personal net worth excludes business cash and ATM capital.</p>') +
+  return card('Personal position', lineChart(L, [{ label: 'Net worth', cls: 'c-prof', values: pts.map((p) => p.nw) }, { label: 'Cash + savings', cls: 'c-rev', values: pts.map((p) => p.cs) }, { label: 'Investments', cls: 'c-inv', values: pts.map((p) => p.inv) }, { label: 'Tax reserve', cls: 'c-tax', values: pts.map((p) => p.tax) }, { label: 'Debts owed', cls: 'c-exp', values: pts.map((p) => -p.debt) }]) + '<p class="muted small">Personal net worth excludes business cash and ATM capital.</p>') +
     card('Businesses (all, monthly)', lineChart(L, [{ label: 'Revenue', cls: 'c-rev', values: pts.map((p) => p.rev) }, { label: 'Expenses', cls: 'c-exp', values: pts.map((p) => p.exp) }, { label: 'Profit', cls: 'c-prof', values: pts.map((p) => p.prof) }])) +
     card('ATM capital and combined management total', lineChart(L, [{ label: 'ATM trading capital', cls: 'c-inv', values: pts.map((p) => p.atm) }, { label: 'Personal + business (management)', cls: 'c-tax', values: pts.map((p) => p.comb) }]) + '<p class="muted small">The combined figure is a management view, not personal net worth.</p>') +
     `<div class="row-btns left"><button class="btn sm" data-act="timeline-csv">Export timeline CSV</button></div>`;
@@ -95,7 +95,7 @@ function timelineTab() {
 const REPORTS = [
   ['budget', 'Personal monthly budget'], ['spend', 'Actual personal expenditure'], ['income', 'Income by source'], ['paye', 'PAYE earnings'],
   ['biz', 'Business revenue and expenses'], ['profit', 'Business profitability'], ['se', 'Combined self-employed taxable profit'], ['tax', 'Provisional tax position'],
-  ['savings', 'Savings growth'], ['invest', 'Investment contributions'], ['atm', 'ATM internal capital position'], ['position', 'Overall financial position'], ['history', 'Historical comparisons'], ['all', 'All records (full ledger)'],
+  ['savings', 'Savings growth'], ['invest', 'Investment contributions'], ['debts', 'Debts and repayments'], ['atm', 'ATM internal capital position'], ['position', 'Overall financial position'], ['history', 'Historical comparisons'], ['all', 'All records (full ledger)'],
 ];
 
 export function runReport(id, f) {
@@ -127,6 +127,7 @@ export function runReport(id, f) {
       return { headers: [`${ty} (provisional estimate)`, 'To date', 'Forecast year'], rows };
     }
     case 'savings': return { headers: ['Account', 'Opening', 'Contributions', 'Withdrawals', 'Interest', 'Gains', 'Balance at end'], rows: E.savingsSummary(s, f.to).map((r) => { const a = E.accountActivity(s, r.account.id, f.from, f.to); return [r.account.name, P(a.opening), P(a.contributions), P(a.withdrawals), P(a.interest), P(r.gains), P(r.balance)]; }) };
+    case 'debts': return { headers: ['Debt', 'Type', 'Owed at end', 'Repaid in period', 'New spending', 'Interest and charges', 'APR %', 'Monthly payment', 'Paid off by (estimate)'], rows: E.debtSummary(s, f.to, { includeArchived: true }).debts.map((d) => { const a = E.debtActivity(s, d.account.id, f.from, f.to); return [d.account.name + (d.account.archived ? ' (archived)' : ''), E.DEBT_TYPES[d.account.debtType] || 'Debt', P(d.owed), P(a.repaid), P(a.borrowed), P(a.interest), d.rate ?? '', d.payment ? P(d.payment) : '', d.payoffMonth || (d.owed ? 'not at current payment' : 'paid off')]; }) };
     case 'invest': return { headers: ['Date', 'Account', 'Type', 'Amount'], rows: L.filter((t) => (t.kind === 'transfer' && C().accounts.find((a) => a.id === t.toAccountId)?.type === 'investment') || (t.kind === 'transfer' && C().accounts.find((a) => a.id === t.fromAccountId)?.type === 'investment') || t.kind === 'valuation').map((t) => [E.effDate(t), C().accounts.find((a) => a.id === (t.toAccountId || t.accountId))?.name || '', t.kind === 'valuation' ? 'Valuation' : C().accounts.find((a) => a.id === t.toAccountId)?.type === 'investment' ? 'Contribution' : 'Withdrawal', P(t.amount)]) };
     case 'atm': { const l = E.atmLedger(s, f.to); return { headers: ['Measure', 'Amount'], rows: [['Capital introduced', P(l.capitalIntroduced)], ['Capital returned', P(l.capitalReturned)], ['Entitlements set against capital', P(l.allocatedAgainstCapital)], ['Internal capital balance', P(l.internalBalance)], ['Payout entitlements', P(l.payoutEntitlements)], ['Live-profit entitlements', P(l.liveEntitlements)], ['Entitlements payable', P(l.entitlementsPayable)], ['Entitlements withdrawn', P(l.entitlementsPaid)], ['Available trading capital', P(l.availableCapital)], ['Retained profits', P(l.retainedProfit)]] }; }
     case 'position': { const fig = E.positionFigures(s, f.to); return { headers: ['Measure', `As at ${f.to}`], rows: E.metricDefs(s).filter((d) => fig[d.key] !== undefined).map((d) => [d.label, P(fig[d.key])]) }; }

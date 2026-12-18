@@ -1,5 +1,5 @@
 // Persistent storage in IndexedDB. Real and demo data live in separate databases.
-import { emptyState, defaultConfig } from '../engine/index.js';
+import { emptyState, migrateConfig } from '../engine/index.js';
 
 const DB_VERSION = 1;
 let db = null;
@@ -29,22 +29,12 @@ export async function open(name) {
 }
 export const currentDb = () => dbName;
 
-// Merge stored config over defaults so new settings added in later versions appear.
-function mergeConfig(stored) {
-  const d = defaultConfig();
-  if (!stored) return d;
-  const out = { ...d, ...stored };
-  for (const k of ['atm', 'tax', 'snapshots', 'surplusRule', 'savingsRule', 'emergencyFund', 'tierLabels']) out[k] = { ...d[k], ...(stored[k] || {}) };
-  out.taxRules = { ...d.taxRules, ...(stored.taxRules || {}) };
-  return out;
-}
-
 export async function load() {
   const s = emptyState();
   const meta = await req(tx('kv').get('meta'));
   const config = await req(tx('kv').get('config'));
   s.meta = { ...s.meta, ...(meta || {}) };
-  s.config = mergeConfig(config);
+  s.config = migrateConfig(config);
   s.txns = await req(tx('txns').getAll());
   s.snapshots = await req(tx('snapshots').getAll());
   return s;

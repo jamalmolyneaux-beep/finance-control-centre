@@ -26,7 +26,7 @@ export function settings(section) {
 }
 
 // --- generic helpers ---
-function formSheet(title, fields, values, onSave, { danger = null } = {}) {
+export function formSheet(title, fields, values, onSave, { danger = null } = {}) {
   const el = openSheet(`<form novalidate><div class="errs" role="alert"></div>${fields.map((f) => field(f, values[f.name])).join('')}
     <div class="row-btns sticky">${danger ? `<button type="button" class="btn danger ghost" data-danger>${esc(danger.label)}</button>` : ''}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`, { title });
   const form = el.querySelector('form');
@@ -44,7 +44,7 @@ function formSheet(title, fields, values, onSave, { danger = null } = {}) {
 }
 const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
 const rowBtns = (kind, i, extra = '') => `<span class="row-tools"><button class="icon-btn" data-ed="${kind}" data-op="up" data-i="${i}" aria-label="Move up">↑</button><button class="icon-btn" data-ed="${kind}" data-op="down" data-i="${i}" aria-label="Move down">↓</button><button class="btn sm" data-ed="${kind}" data-op="edit" data-i="${i}">Edit</button>${extra}</span>`;
-const slug = (s) => (s || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) + '_' + Math.random().toString(36).slice(2, 6);
+export const slug = (s) => (s || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) + '_' + Math.random().toString(36).slice(2, 6);
 
 // --- Budget ---
 function budgetEditor() {

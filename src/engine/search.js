@@ -69,7 +69,7 @@ export function buildIndex(state) {
     }
   }
   const struct = (type, id, title, sub, archived, section, businessId = null) => idx.push({ type, kind: type, id, section, businessId, date: null, amount: null, title, sub, archived: !!archived, text: `${title} | ${sub} | ${type}`.toLowerCase() });
-  for (const a of C.accounts) struct('account', a.id, a.name, ACCOUNT_TYPES[a.type], a.archived, a.type === 'savings' || a.type === 'investment' ? 'Savings & Investments' : 'Personal Finances', a.owner !== 'personal' ? a.owner : null);
+  for (const a of C.accounts) struct('account', a.id, a.name, [ACCOUNT_TYPES[a.type], a.lender, a.notes].filter(Boolean).join(' · '), a.archived, a.type === 'debt' ? 'Debts' : a.type === 'savings' || a.type === 'investment' ? 'Savings & Investments' : 'Personal Finances', a.owner !== 'personal' ? a.owner : null);
   for (const c of C.budget.categories) struct('budget_category', c.id, c.name, 'Budget category', c.archivedFrom, 'Budget');
   for (const g of C.budget.groups) struct('budget_heading', g.id, g.name, 'Budget heading', g.archived, 'Budget');
   for (const b of C.businesses) {

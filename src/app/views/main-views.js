@@ -18,6 +18,7 @@ export function overview() {
   const bm = memo('bm:' + E.monthOf(t), () => E.budgetMonth(S(), E.monthOf(t)));
   const atm = memo('atm:' + t, () => E.atmLedger(S(), t));
   const ef = E.emergencyFund(S(), t);
+  const debtsNow = memo('debts:' + t, () => E.debtSummary(S(), t));
   const payeL = L.filter((x) => x.kind === 'income' && x.classification === 'paye');
   const payeNet = payeL.reduce((a, x) => a + x.amount, 0);
   const payeGross = payeL.reduce((a, x) => a + (x.payeGross ?? x.amount + (x.payeTax || 0) + (x.payeNI || 0)), 0);
@@ -40,7 +41,8 @@ export function overview() {
     ${stat('Personal spending', money(spent), { sub: esc(plabel) })}
     ${stat('Cash genuinely available', money(pos.availableCash), { cls: 'key', sub: pos.earmarkedTax ? `${money(pos.earmarkedTax)} earmarked for tax excluded` : 'Current accounts and cash' })}
     ${stat('Budget funded', `${bm.totals.fundingPct}%`, { sub: `${money(bm.totals.funded)} of ${money(bm.totals.effectiveTarget)} · ${money(bm.totals.remainingToFund)} to fund` })}
-  </div>`);
+    ${debtsNow.debts.length ? stat('Debts owed', money(debtsNow.totalOwed), { sub: `${money(debtsNow.monthlyPayments)} a month in payments` }) : ''}
+  </div>${debtsNow.debts.length ? '' : '<p class="muted small">Owe money on a card, loan or overdraft? <button class="btn sm" data-act="debt-add">Add a debt</button></p>'}`);
   W.budget = card(`Budget – ${E.monthLabel(E.monthOf(t))}`, `${progress(Math.min(bm.totals.funded, bm.totals.effectiveTarget), bm.totals.effectiveTarget)}
     <div class="stats">${stat('Target', money(bm.totals.effectiveTarget))}${stat('Funded', money(bm.totals.funded))}${stat('Paid / spent', money(bm.totals.actual))}${stat('Still to fund', money(bm.totals.remainingToFund), { cls: bm.totals.remainingToFund ? 'warnv' : '' })}</div>
     ${bm.overBudget.length ? `<p class="note warn">Over budget: ${bm.overBudget.map((r) => esc(r.name)).join(', ')}</p>` : ''}`, { act: '<button class="btn sm" data-act="go" data-to="budget">Open</button>' });
@@ -94,6 +96,7 @@ function reminders() {
   if (p && p.reached && p.status === 'watching') out.push(`<div class="note action"><b>Emergency savings reached ${money(p.threshold)}.</b> A change to your savings contributions is ready for you to review. <button class="btn sm primary" data-act="go" data-to="savings">Review</button></div>`);
   const pools = E.incomePools(S()).filter((x) => x.remaining > 0);
   if (pools.length) out.push(`<div class="note">${money(pools.reduce((a, x) => a + x.remaining, 0))} of personal money hasn't been allocated to the budget yet. <button class="btn sm" data-act="fund">Fund budget</button></div>`);
+  for (const d of E.debtSummary(S(), today()).debts) for (const f of d.flags) out.push(`<div class="note warn"><b>${esc(d.account.name)}:</b> ${esc(f)} <button class="btn sm" data-act="go" data-to="debts">Open</button></div>`);
   const review = live().filter((t) => t.kind === 'income' && t.classification === 'review').length;
   if (review) out.push(`<div class="note warn">${review} income record${review > 1 ? 's need' : ' needs'} classifying before it can count. <button class="btn sm" data-act="search-for" data-q="requires review">Show</button></div>`);
   const missing = live().filter((t) => t.kind === 'biz_expense' && !(t.attachments || []).length).length;
@@ -158,6 +161,7 @@ export function personal() {
   const pcat = (id) => C().personalCategories.find((c) => c.id === id)?.name || 'Uncategorised';
   return pageHead('Personal Finances', addBtn('expense', 'Expense') + addBtn('transfer', 'Transfer')) +
     `<div class="stats">${stat('Cash available', money(pos.availableCash), { cls: 'key' })}${stat('Cash savings', money(pos.savings))}${stat('Investments', money(pos.investments))}${stat('Debts', money(pos.debts))}${stat('Personal net worth', money(pos.netWorth))}</div>
+    ${card('Debts', (() => { const d = E.debtSummary(S(), t); return d.debts.length ? `<div class="stats">${stat('Total owed', money(d.totalOwed), { cls: 'key' })}${stat('Monthly payments', money(d.monthlyPayments))}${stat('Repaid this month', money(d.repaidThisMonth))}</div>` : '<p class="muted">No debts entered.</p>'; })(), { act: '<button class="btn sm" data-act="go" data-to="debts">Open Debts</button><button class="btn sm" data-act="debt-add">+ Add a debt</button>' })}
     ${card('Accounts and balances', `<ul class="acc">${accs.filter((a) => !a.archived || bal[a.id]?.balance).map((a) => `<li><span><b>${esc(a.name)}</b><small>${esc(E.ACCOUNT_TYPES[a.type])}${a.archived ? ' · archived' : ''}</small></span><b class="${signCls(bal[a.id]?.balance)}">${money(bal[a.id]?.balance || 0)}</b></li>`).join('')}</ul>
       <p class="muted small">Business accounts and ATM capital are shown under Businesses and ATM and are not part of your personal money.</p>`, { act: '<button class="btn sm" data-act="go" data-to="settings/accounts">Edit accounts</button>' })}
     <div class="toolbar">${monthPicker(m)}</div>

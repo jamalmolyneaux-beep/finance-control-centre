@@ -18,7 +18,7 @@ export function setup() {
     `<form data-form="setup" class="setup">
     ${card('1. Starting date', `${field({ name: 'openingDate', label: 'Balances are as at', type: 'date', required: true, hint: 'Opening balances are never counted as income or spending. Records before this date can still be added (backdated).' }, od)}`)}
     ${card('2. Personal balances', pers.map((a) => field({ name: `acc.${a.id}`, label: `${a.name}${a.type === 'debt' ? ' (amount owed)' : a.type === 'investment' ? ' (current valuation)' : ''}`, type: 'money' }, a.type === 'debt' && ob(a.id) != null ? -ob(a.id) : ob(a.id))).join('') +
-      '<p class="muted small">Need another account (another bank, a credit card, other investments)? Add it in Settings → Accounts, then come back.</p>')}
+      `<p class="muted small">Owe money on a credit card, loan, overdraft, car finance or to family? <button type="button" class="btn sm" data-act="debt-add">+ Add a debt</button> It then appears above so you can enter what you owe. Need another bank or investment account? Add it in Settings → Accounts.</p>`)}
     ${C().businesses.filter((b) => !b.archived).map((b) => card(`3. ${b.name} – opening position`, `
       ${accs.filter((a) => a.owner === b.id).map((a) => field({ name: `acc.${a.id}`, label: `${a.name} balance`, type: 'money' }, ob(a.id))).join('')}
       <div class="grid2">${field({ name: `biz.${b.id}.revenueToDate`, label: `Revenue so far in ${ty}`, type: 'money' }, obiz(b.id).revenueToDate)}
@@ -45,7 +45,7 @@ export async function saveSetup(form) {
   const ty = E.taxYearOf(od);
   const upsert = async (pred, data) => {
     const ex = existingOpening(pred);
-    if (ex) { const patch = {}; for (const [k, v] of Object.entries(data)) if (JSON.stringify(ex[k]) !== JSON.stringify(v)) patch[k] = v; if (Object.keys(patch).length) await updateTxn(ex.id, patch, 'Opening position edited'); }
+    if (ex) { const patch = {}; for (const [k, v] of Object.entries(data)) if (k !== 'date' && JSON.stringify(ex[k]) !== JSON.stringify(v)) patch[k] = v; if (Object.keys(patch).length) await updateTxn(ex.id, patch, 'Opening position edited'); }
     else if (Object.entries(data).some(([k, v]) => !['kind', 'date', 'accountId', 'businessId', 'taxYear'].includes(k) && v)) await addTxn(data, { silent: true });
   };
   for (const a of C().accounts) {
@@ -64,7 +64,9 @@ export async function saveSetup(form) {
     if (cap !== C().atm.openingCapitalIntroduced || hwm !== C().atm.openingHWM) await setConfig((c) => { c.atm.openingCapitalIntroduced = cap; c.atm.openingHWM = hwm; }, 'ATM opening capital / high-water mark set');
   }
   // Move dates of existing opening records if the start date changed.
-  for (const t of S().txns.filter((x) => !x.voided && x.kind.startsWith('opening') && x.date !== od)) await updateTxn(t.id, { date: od }, 'Opening date changed');
+  // Only records that were on the old starting date move; a debt added later keeps its own date.
+  const prevOd = S().meta.openingDate;
+  if (prevOd && prevOd !== od) for (const t of S().txns.filter((x) => !x.voided && x.kind.startsWith('opening') && x.date === prevOd)) await updateTxn(t.id, { date: od }, 'Opening date changed');
   await setMeta({ openingDate: od, setupComplete: true, setupCompletedAt: S().meta.setupCompletedAt || new Date().toISOString() });
   toast('Opening position saved', 'ok');
   location.hash = '#/overview';

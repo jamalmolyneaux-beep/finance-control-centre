@@ -51,7 +51,7 @@ export function validateTxn(state, t) {
   if (t.payDate && !isDate(t.payDate)) e.push('Payment date is not a valid date.');
   if (needAmount) {
     if (!Number.isInteger(t.amount)) e.push('Amount must be a valid money value.');
-    else if (t.amount < 0 && !(t.kind === 'biz_income' && t.workType === 'live_realised') && t.kind !== 'opening') e.push('Amount cannot be negative.');
+    else if (t.amount < 0 && !(t.kind === 'biz_income' && t.workType === 'live_realised') && t.kind !== 'opening' && !(t.kind === 'valuation' && getAccount(state, t.accountId)?.type === 'debt')) e.push('Amount cannot be negative.');
   }
   const acc = (id, label) => { if (!id || !getAccount(state, id)) e.push(`${label} is required.`); };
   switch (t.kind) {
@@ -161,19 +161,30 @@ function ordered(state) {
 }
 
 // Returns { [accountId]: { balance, gains } } as at a date (inclusive).
+// An opening balance is a checkpoint: it already includes everything before its date.
+// Records dated earlier still count for spending, budget, profit and tax, but do not move that account's balance.
+export function openingDates(state) {
+  const d = {};
+  for (const t of live(state)) if (t.kind === 'opening' && t.accountId && (!d[t.accountId] || t.date < d[t.accountId])) d[t.accountId] = t.date;
+  return d;
+}
+
 export function balances(state, asOf = '9999-12-31') {
   const out = {};
+  const od = openingDates(state);
+  const before = (id, t) => od[id] && effDate(t) < od[id];
   for (const a of state.config.accounts) out[a.id] = { balance: 0, gains: 0 };
   for (const t of ordered(state)) {
     if (effDate(t) > asOf) break;
     if (t.kind === 'valuation') {
+      if (before(t.accountId, t)) continue;
       const b = out[t.accountId] || (out[t.accountId] = { balance: 0, gains: 0 });
       b.gains += t.amount - b.balance;
       b.balance = t.amount;
       continue;
     }
     for (const [id, d] of effects(t)) {
-      if (!id) continue;
+      if (!id || (t.kind !== 'opening' && before(id, t))) continue;
       (out[id] || (out[id] = { balance: 0, gains: 0 })).balance += d;
     }
   }
