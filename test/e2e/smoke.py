@@ -1,0 +1,158 @@
+"""Browser smoke test: python3 test/e2e/smoke.py [base_url]
+Runs the real UI in a phone-sized headless Chrome and fails on any page error."""
+import sys, re, os
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8080/'
+SHOTS = os.environ.get('SHOTS', '/tmp/shots')
+errors = []
+
+def run():
+    with sync_playwright() as p:
+        exe = os.environ.get('CHROME'); b = p.chromium.launch(**({'executable_path': exe} if exe else {}), args=['--no-sandbox'])
+        ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        pg = ctx.new_page()
+        pg.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
+        pg.on('console', lambda m: errors.append(f'console: {m.text}') if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_TUNNEL' not in m.text and 'ERR_NAME' not in m.text else None)
+        pg.goto(BASE + '#/overview'); pg.wait_for_selector('text=Enter opening position')
+        pg.screenshot(path=f'{SHOTS}/01-welcome.png')
+
+        # Opening position
+        pg.click('text=Enter opening position'); pg.wait_for_selector('form[data-form=setup]')
+        pg.fill('[name=openingDate]', '2026-11-01')
+        pg.fill('[name="acc.acc_current"]', '1500')
+        pg.fill('[name="acc.acc_chase"]', '2000')
+        pg.fill('[name="acc.acc_t212"]', '4100.50')
+        pg.fill('[name="acc.acc_tax"]', '300')
+        pg.fill('[name="tax.payeGross"]', '17500')
+        pg.fill('[name="tax.payeTax"]', '986')
+        pg.fill('[name="biz.van.revenueToDate"]', '9000')
+        pg.fill('[name="biz.van.expensesToDate"]', '3000')
+        pg.click('text=Save opening position'); pg.wait_for_selector('h1:has-text("Overview")')
+        pg.wait_for_timeout(300)
+
+        # Marston pay via quick add
+        pg.click('#fab'); pg.click('.quick >> text=Marston pay')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-11-28'); f.locator('[name=amount]').fill('1912.40')
+        f.locator('[name=payeGross]').fill('2450'); f.locator('[name=payeTax]').fill('280.50'); f.locator('[name=payeNI]').fill('117.60')
+        f.locator('button[type=submit]').click()
+        pg.wait_for_selector('text=Fund your budget?')
+        pg.click('[data-go]'); pg.wait_for_selector('.alloc')
+        pg.click('[data-propose]'); pg.wait_for_timeout(200)
+        pg.screenshot(path=f'{SHOTS}/02-allocate.png')
+        pg.click('[data-save]'); pg.wait_for_timeout(300)
+
+        # Lime weekly payment with suggested tax set-aside
+        pg.click('#fab'); pg.click('.quick >> text=Lime weekly payment')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-04'); f.locator('[name=weekEnding]').fill('2026-11-30'); f.locator('[name=amount]').fill('512.75')
+        f.locator('[name=costSetAside]').fill('60')
+        f.locator('[data-suggest]').click(); pg.wait_for_timeout(200)
+        sug = f.locator('[name=taxSetAside]').input_value()
+        assert float(sug) > 0, 'tax set-aside suggestion should be positive'
+        f.locator('button[type=submit]').click(); pg.wait_for_selector('text=Fund your budget?')
+        pg.click('text=Later')
+
+        # Business expense with a receipt image
+        pg.goto(BASE + '#/bizexp'); pg.wait_for_selector('h1:has-text("Business Expenses")')
+        pg.click('[data-act=new][data-type=biz_expense]')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-05'); f.locator('[name=amount]').fill('62.40'); f.locator('[name=supplier]').fill('Shell')
+        f.locator('[name=categoryId]').select_option('fuel')
+        f.locator('[name=__files]').set_input_files(os.path.join(os.path.dirname(__file__), '..', '..', 'icons', 'icon-192.png'))
+        f.locator('button[type=submit]').click(); pg.wait_for_timeout(500)
+        # expense without evidence -> flagged
+        pg.click('[data-act=new][data-type=biz_expense]')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('12'); f.locator('[name=categoryId]').select_option('parking')
+        f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+        assert pg.locator('text=No evidence').count() >= 1
+
+        # Personal expense
+        pg.click('#fab'); pg.click('.quick >> text=Personal expense')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('42.50'); f.locator('[name=merchant]').fill('Tesco')
+        f.locator('[name=categoryId]').select_option('food_shop')
+        assert f.locator('[name=budgetCategoryId]').input_value() == 'food'
+        f.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
+
+        # Transfer to ATM (internal capital)
+        pg.click('#fab'); pg.click('.quick >> text=Transfer / saving')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2026-12-01'); f.locator('[name=amount]').fill('400')
+        f.locator('[name=toAccountId]').select_option('acc_atm'); pg.wait_for_timeout(100)
+        pg.locator('.sheet form').last.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
+
+        # Budget page checks
+        pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')
+        pg.fill('.picker input', '2026-12'); pg.dispatch_event('.picker input', 'change'); pg.wait_for_timeout(200)
+        txt = pg.inner_text('main')
+        assert '£3,000.00' in txt, 'budget total should be £3,000'
+        pg.screenshot(path=f'{SHOTS}/03-budget.png', full_page=True)
+
+        # Edit a category target via Editor Mode: +£100 food
+        pg.goto(BASE + '#/settings/budget'); pg.wait_for_selector('text=Current monthly total')
+        pg.locator('[data-ed=cat][data-op=edit][data-i="1"]').click()
+        f = pg.locator('.sheet form').last; f.locator('[name=amount]').fill('400'); f.locator('button.primary').click(); pg.wait_for_timeout(300)
+        assert '£3,100.00' in pg.inner_text('main'), 'budget total should update to £3,100'
+
+        # Search
+        pg.fill('#q', 'Lime'); pg.wait_for_timeout(600)
+        assert 'Lime weekly payment' in pg.inner_text('main')
+        pg.fill('#q', 'December 2026'); pg.wait_for_timeout(600)
+        pg.screenshot(path=f'{SHOTS}/04-search.png')
+        pg.fill('#q', 'icon-192'); pg.wait_for_timeout(600)
+        assert 'Evidence file' in pg.inner_text('main')
+
+        # Record detail: edit with audit note
+        pg.fill('#q', 'Tesco'); pg.wait_for_timeout(600)
+        pg.click('[data-act=search-open]'); pg.wait_for_selector('text=Audit trail')
+        pg.click('[data-edit]'); f = pg.locator('.sheet form').last
+        f.locator('[name=amount]').fill('44.10'); f.locator('[name=__note]').fill('Receipt total corrected'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
+        pg.fill('#q', 'Tesco'); pg.wait_for_timeout(600); pg.click('[data-act=search-open]'); pg.wait_for_selector('text=Receipt total corrected')
+        pg.click('[data-close]')
+
+        # Visit every section
+        for v in ['overview', 'budget', 'personal', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
+            pg.goto(BASE + '#/' + v); pg.wait_for_timeout(250)
+            assert 'Something went wrong' not in pg.inner_text('main'), v
+        pg.goto(BASE + '#/tax'); pg.wait_for_timeout(200)
+        t = pg.inner_text('main'); assert 'Provisional estimates only' in t
+        pg.screenshot(path=f'{SHOTS}/05-tax.png', full_page=True)
+        for tab in ['compare', 'snapshots', 'timeline', 'reports']:
+            pg.goto(BASE + '#/reports'); pg.click(f'[data-name=reportsTab][data-v={tab}]'); pg.wait_for_timeout(250)
+            assert 'Something went wrong' not in pg.inner_text('main'), tab
+        pg.click('[data-name=reportsTab][data-v=snapshots]'); pg.wait_for_timeout(200)
+        pg.click('[data-act=snap-manual]'); f = pg.locator('.sheet form').last; f.locator('[name=v]').fill('Test snapshot'); f.locator('button.primary').click(); pg.wait_for_timeout(300)
+        pg.goto(BASE + '#/reports'); pg.click('[data-name=reportsTab][data-v=snapshots]'); pg.wait_for_timeout(200)
+        assert 'Test snapshot' in pg.inner_text('main')
+
+        # Persistence: reload and confirm records remain
+        pg.reload(); pg.wait_for_timeout(800); pg.goto(BASE + '#/bizexp'); pg.wait_for_timeout(300)
+        assert 'Shell' in pg.inner_text('main'), 'records persist after reload'
+        pg.screenshot(path=f'{SHOTS}/06-bizexp.png')
+
+        # Demo environment is separate
+        pg.goto(BASE + '#/settings/data'); pg.click('text=Open demonstration environment'); pg.wait_for_timeout(2500)
+        assert pg.is_visible('#demo-banner')
+        for v in ['overview', 'budget', 'personal', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports']:
+            pg.goto(BASE + '#/' + v); pg.wait_for_timeout(350)
+            assert 'Something went wrong' not in pg.inner_text('main'), 'demo ' + v
+            pg.screenshot(path=f'{SHOTS}/demo-{v.replace("/", "-")}.png', full_page=True)
+        pg.goto(BASE + '#/reports'); pg.click('[data-name=reportsTab][data-v=timeline]'); pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/demo-timeline.png', full_page=True)
+        pg.goto(BASE + '#/overview'); pg.click('[data-name=overview][data-v=holistic]'); pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/demo-holistic.png', full_page=True)
+        pg.goto(BASE + '#/settings/data'); pg.click('text=Back to my real records'); pg.wait_for_timeout(1500)
+        assert not pg.is_visible('#demo-banner')
+        pg.goto(BASE + '#/bizexp'); pg.wait_for_timeout(300)
+        assert 'Northgate' not in pg.inner_text('main'), 'demo data must not appear in real records'
+
+        # Desktop layout
+        pg.set_viewport_size({'width': 1280, 'height': 900}); pg.goto(BASE + '#/overview'); pg.wait_for_timeout(300)
+        pg.screenshot(path=f'{SHOTS}/07-desktop.png')
+        b.close()
+
+run()
+if errors:
+    print('\n'.join(errors)); sys.exit(1)
+print('E2E OK')

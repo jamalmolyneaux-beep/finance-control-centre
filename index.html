@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finance control centre</title>
+<meta name="description" content="Personal budget, income, businesses, provisional UK tax, savings and investments in one mobile app. Data stays on your device.">
+<meta name="theme-color" content="#101418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div id="demo-banner" hidden>Demonstration environment — example data only, kept separate from your real records.</div>
+<header class="top">
+  <a class="brand" href="#/overview" aria-label="Overview"><span class="logo" aria-hidden="true">£</span><span>Control centre</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search everything…" aria-label="Search all records" autocomplete="off" enterkeyhint="search"></div>
+  <a class="icon-btn hdr-set" href="#/settings" aria-label="Settings">⚙</a>
+</header>
+<div class="layout">
+  <nav id="side-nav" class="side" aria-label="Sections"></nav>
+  <main id="main" tabindex="-1"><p class="muted">Loading…</p></main>
+</div>
+<button id="fab" class="fab" aria-label="Add a record">+</button>
+<nav id="bottom-nav" class="bottom" aria-label="Main"></nav>
+<noscript><p>This app needs JavaScript.</p></noscript>
+<script type="module" src="src/app/main.js"></script>
+</body>
+</html>

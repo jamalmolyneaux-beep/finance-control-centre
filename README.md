@@ -1,0 +1,98 @@
+# Finance control centre
+
+A mobile-first web app (installable PWA) for personal finances, the monthly budget, separate self-employed businesses (Van and ATM), provisional UK tax, savings, investments and historical comparisons. Amounts are in GBP.
+
+- **No build step and no server.** It's plain HTML, CSS and ES modules, so it runs on GitHub Pages as it is.
+- **Your data stays on your device.** It's saved automatically in the browser's IndexedDB, including receipt photos and PDFs. Nothing is sent anywhere. Use **Settings → Your data → Full backup** regularly.
+- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 46 unit tests cover it. The interface only reads from it.
+
+## Put it on GitHub Pages
+
+1. Create a **private or public** repository and push this folder to the `main` branch.
+2. In the repository go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+3. Push to `main`. The *Test and deploy* workflow runs the engine tests and then a browser smoke test, and it deploys **only if both pass**.
+4. Open the Pages URL on your phone and add it to your home screen ("Add to Home Screen" on iPhone, "Install app" on Android).
+
+> GitHub Pages sites are publicly reachable even from a private repo (unless your plan offers private Pages). That's fine here: the site contains only code. Your records live in your phone's browser storage. To stop casual access on a shared device, set a passcode in Settings.
+
+## Run it locally
+
+```bash
+npm test                         # engine unit tests (Node 20+)
+python3 -m http.server 8080      # then open http://localhost:8080
+# optional browser test (needs: pip install playwright && python -m playwright install chromium)
+python3 test/e2e/smoke.py http://localhost:8080/
+```
+
+If you add or remove a file under `src/`, run `node scripts/build-sw.mjs` so that offline mode caches it. A test fails if you forget. Bump `VERSION` in `sw.js` when you release, so installed copies update.
+
+## Structure
+
+```
+index.html                 app shell (header search, side/bottom navigation)
+src/engine/                calculation logic – no UI, fully unit-tested
+  util.js                  pence-integer money, dates, UK tax years, quarters
+  defaults.js              starting configuration (budget, accounts, businesses, 2025/26 + 2026/27 tax rules)
+  ledger.js                records, audit trail, validation, balances, personal money available
+  budget.js                rolling monthly budget, funding, carry-forward, priority + 80/10/10 surplus rule
+  business.js              per-business P&L, weekly/monthly series, ATM ledger, high-water mark
+  tax.js                   combined Income Tax, Class 4/Class 2, PAYE credit, forecast, reserve
+  savings.js               savings accounts, emergency fund, £5,000 threshold proposal
+  snapshots.js             period/position figures, snapshots, restatements, comparisons
+  search.js                global search index (records, evidence, structure, snapshots, reports)
+  exporter.js              CSV (formula-injection safe), JSON backup/restore
+src/app/                   UI: storage (IndexedDB), forms, views, Editor Mode, demo data
+test/                      node:test unit tests by build stage + browser smoke test
+sw.js, manifest.webmanifest  offline/PWA support
+```
+
+## How the money logic works
+
+- **One ledger.** Every figure is derived from the list of records, never stored, so editing or backdating any record recalculates the budget, business profit, tax, savings, comparisons and restatements.
+- **Money is held as integer pence.** Floating-point drift isn't possible.
+- **Budget target vs funding vs spending vs cash** are four separate things. Allocating £300 to Food sets money aside; only a recorded expense or transfer counts as paid.
+- **Rolling funding.** Each income record makes an amount of *personal money available*: net pay for PAYE, and for business income the amount after business-cost and tax set-asides. You allocate it to budget lines, and the app refuses to allocate the same money twice. "Money I already hold" can also fund the budget, but it's never counted as income.
+- **Target changes are dated.** A new target applies from a chosen month, so past months, and snapshots, keep their original targets. Removing a category archives it from a month and keeps its history.
+- **Transfers** between your own accounts are never income or spending. A transfer to a savings, Trading 212 or ATM account counts against its linked budget line.
+- **ATM.** The £400 a month is a transfer to an ATM account: it counts against the budget's internal-capital line and the internal capital ledger, never as personal spending or an ATM expense. ATM costs paid from a personal account count as capital introduced.
+- **Tax.** Van and ATM P&Ls stay separate. Their *taxable* profits (allowable expenses only; mixed use at its business %; "requires review" excluded) are combined with PAYE gross pay before tax is worked out, so income moves through the bands correctly. Class 4 is charged on combined profits. PAYE tax deducted is credited once. Class 1 NI is shown separately and is never set against Class 4. Tax rules are data in Settings → Tax rules, so a new year is added without code changes.
+
+## Interpretations to confirm
+
+These are the decisions the spec left open. Each one can be changed in Settings.
+
+1. **ATM entitlements "tracked against the internal capital balance".** Interpreted as: each entitlement first reduces (repays) the capital you've put into ATM. Once that balance reaches zero, further entitlements become "payable to you". You can switch to "payable immediately".
+2. **High-water mark before £100k.** By default the HWM keeps rising with realised profits even before the threshold is reached, so only profit above the previous peak ever counts. This can be switched off.
+3. **Trading losses.** A loss in one business is *not* set against the other's profit unless you turn that on (a loss-relief claim is needed in practice).
+4. **Capital purchases** are deducted in full (cash basis) by default. ATM challenge fees, AI subscriptions and "other" costs start as *requires review*.
+5. **"Reserve more now"** uses the higher of (a) the tax on income to date, as if the year ended today, and (b) the full-year forecast's share for the time elapsed. The forecast projects your figures to date across the year unless you enter your own full-year figures.
+6. **Quarters** are calendar quarters (Jan–Mar and so on). Automatic snapshots are taken a few days after each period ends (3 by default, editable), the next time you open the app, and only for periods ending after setup.
+7. **Personal net worth** = personal cash, savings, investments and tax reserve, less debts. It excludes business cash and ATM capital. A separate "combined management total" adds business cash.
+
+All tax figures are **provisional estimates**, not HMRC calculations. 2026/27 England rates are pre-loaded: Personal Allowance £12,570; bands at 20/40/45%; Class 4 at 6% between £12,570 and £50,270 and 2% above; Class 2 treated as paid above £7,105, voluntary rate £3.65 a week. Check them against GOV.UK each April.
+
+## Testing coverage (spec checklist)
+
+| # | Requirement | Where |
+|---|---|---|
+| 1–2 | Budget total and progress update when categories change | `test/stage2-tracking.test.js`, browser test |
+| 3 | Personal spending separate from business expenses | stage2 |
+| 4 | Weekly Lime payments feed Van revenue and profit | stage2 |
+| 5 | Backdating and editing, with audit trail | stage1, browser test |
+| 6 | Receipts stay attached to the right expense | stage4, browser test |
+| 7 | Van and ATM accounts independent | stage2 |
+| 8 | Combined sole-trader profits feed tax | stage3 |
+| 9 | PAYE tax reduces the additional Income Tax | stage3 |
+| 10 | Net pay used for budgeting without double taxation | stage2 |
+| 11 | Budget funds progressively | stage2 |
+| 12 | Transfers are not income | stage1, repo test |
+| 13 | £5,000 threshold change only after confirmation | stage2 |
+| 14 | 80/10/10 surplus rule | stage2 |
+| 15 | ATM capital not double-counted | stage2 |
+| 16–17 | Snapshots, comparisons, flagged restatements | stage4 |
+| 18 | Search finds current, historical and archived records | stage1, browser test |
+| 19–20 | Editor changes don't corrupt history or calculations | stage4, browser test |
+
+## Optional receipt reading (OCR)
+
+"Read details from receipt photo" loads tesseract.js from jsDelivr the first time it's used (about 10 MB, needs internet). It runs on the device and always asks you to confirm the supplier, date and amount before using them.
