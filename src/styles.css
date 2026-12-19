@@ -236,3 +236,7 @@ dl.kv.compact{font-size:13.5px}
 
 .tap-hint{font-size:12.5px;color:var(--mut);margin:0 0 2px}
 ul.plain{padding-left:18px;margin:0}ul.plain li{margin-bottom:6px}
+.bi-top .lts{font-size:14px;color:var(--mut)}.bi-top .lts b{color:var(--ink);font-size:16px}
+.bi-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-size:13px;color:var(--mut);margin-top:6px}
+.bi-act{display:flex;gap:6px;margin-top:8px}.brow-item.over{border-color:var(--neg)}
+.st-none{background:var(--line);color:var(--mut)}

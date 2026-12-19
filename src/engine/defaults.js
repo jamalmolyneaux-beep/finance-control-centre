@@ -11,6 +11,7 @@ export const KINDS = {
   biz_expense: 'Business expense',
   transfer: 'Transfer',
   allocation: 'Budget funding',
+  budget_move: 'Budget move',
   valuation: 'Valuation',
   interest: 'Interest',
   tax_payment: 'Tax payment',

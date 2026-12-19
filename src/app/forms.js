@@ -335,6 +335,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
 }
 
 function afterSave(t) {
+  if (t.kind === 'expense') spendingFeedback(t);
   const avail = E.personalAvailable(S(), t);
   if (avail > 0) {
     const s = openSheet(`<p class="lead">${money(avail)} from this payment is available for your personal budget.</p>
@@ -465,3 +466,67 @@ function confirmOcr(r) {
 }
 
 export { toPoundsStr };
+
+// ---------- Move money between budget lines ----------
+export function openMove({ from = null, to = null, amount = null, month = E.monthOf(today()), existing = null } = {}) {
+  let st = existing
+    ? { from: existing.fromCategoryId, to: existing.toCategoryId, amount: existing.amount, month: existing.month, moveBudget: !!existing.moveBudget, note: existing.notes || '' }
+    : { from, to, amount, month, moveBudget: true, note: '' };
+  const el = openSheet('<form novalidate class="move"></form>', { title: existing ? 'Edit budget move' : 'Move money between budget lines' });
+  const form = el.querySelector('form');
+  const draw = () => {
+    const bm = E.budgetMonth(S(), st.month, { excludeId: existing?.id });
+    const rows = bm.rows.filter((r) => r.included);
+    if (!st.from) st.from = rows.slice().sort((a, b) => b.movable - a.movable || b.leftToSpend - a.leftToSpend)[0]?.id;
+    if (!st.to || st.to === st.from) st.to = rows.find((r) => r.id !== st.from && r.overBudget)?.id || rows.find((r) => r.id !== st.from)?.id;
+    const f = rows.find((r) => r.id === st.from), t = rows.find((r) => r.id === st.to);
+    const amt = st.amount || 0;
+    const funding = Math.min(amt, f?.movable || 0);
+    const opt = (r) => [r.id, `${r.name} · ${E.fmtMoney(r.leftToSpend)} left${r.movable ? ` · ${E.fmtMoney(r.movable)} set aside unspent` : ''}`];
+    const after = (r, sign) => (r ? { target: r.target + (st.moveBudget ? sign * amt : 0), left: r.leftToSpend + (st.moveBudget ? sign * amt : 0), set: r.movable + sign * funding } : null);
+    const fa = after(f, -1), ta = after(t, 1);
+    form.innerHTML = `<div class="errs" role="alert"></div>
+      ${field({ name: 'month', label: 'Month', type: 'month', required: true }, st.month)}
+      ${field({ name: 'from', label: 'Take from', type: 'select', options: rows.map(opt), optionalLabel: false }, st.from)}
+      ${field({ name: 'to', label: 'Give to', type: 'select', options: rows.filter((r) => r.id !== st.from).map(opt), optionalLabel: false }, st.to)}
+      ${field({ name: 'amount', label: 'Amount', type: 'money', required: true }, st.amount)}
+      ${field({ name: 'moveBudget', label: 'Also move this month’s budget amount (recommended)', type: 'checkbox', hint: 'Keeps your monthly total the same: one line’s budget goes down and the other’s goes up, for this month only. Untick to move only the money you set aside.' }, st.moveBudget)}
+      ${f && t && amt ? `<table class="mini"><thead><tr><th></th><th class="num">Budget</th><th class="num">Left to spend</th></tr></thead><tbody>
+        <tr><td>${esc(f.name)}</td><td class="num">${money(f.target)} → <b>${money(fa.target)}</b></td><td class="num">${money(f.leftToSpend)} → <b class="${fa.left < 0 ? 'neg' : ''}">${money(fa.left)}</b></td></tr>
+        <tr><td>${esc(t.name)}</td><td class="num">${money(t.target)} → <b>${money(ta.target)}</b></td><td class="num">${money(t.leftToSpend)} → <b class="${ta.left < 0 ? 'neg' : ''}">${money(ta.left)}</b></td></tr></tbody></table>
+        <p class="muted small">${funding ? `${money(funding)} of money already set aside for ${esc(f.name)} moves too.` : `Nothing set aside for ${esc(f.name)} is unspent, so only the budget moves.`} Your monthly total stays ${money(bm.totals.effectiveTarget)}. This is not spending.</p>` : ''}
+      ${field({ name: 'note', label: 'Note (e.g. why)' }, st.note)}
+      <div class="row-btns sticky"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${existing ? 'Save changes' : 'Move'}</button></div>`;
+  };
+  const capture = () => {
+    const { values } = readForm(form);
+    st = { ...st, month: values.month || st.month, from: values.from, to: values.to, amount: values.amount, moveBudget: values.moveBudget, note: values.note || '' };
+  };
+  draw();
+  form.addEventListener('change', () => { capture(); draw(); });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { errors } = readForm(form); capture();
+    const errBox = form.querySelector('.errs');
+    if (errors.length || !st.amount) { errBox.innerHTML = `<p>${esc(errors[0] || 'Enter an amount to move.')}</p>`; return; }
+    const funding = E.moveFunding(S(), st.month, st.from, st.amount, existing?.id);
+    const data = { month: st.month, fromCategoryId: st.from, toCategoryId: st.to, amount: st.amount, funding, moveBudget: st.moveBudget, notes: st.note };
+    const res = existing ? await updateTxn(existing.id, data, 'Budget move changed') : await addTxn({ kind: 'budget_move', date: today(), ...data });
+    if (res.errors) { errBox.innerHTML = res.errors.map((x) => `<p>${esc(x)}</p>`).join(''); return; }
+    closeSheet(el);
+  });
+}
+
+// After spending against a budget line, show where that line now stands.
+function spendingFeedback(t) {
+  const c = E.linkedCategory(S(), t);
+  if (!c) return;
+  const r = E.budgetMonth(S(), E.monthOf(t.date)).rows.find((x) => x.id === c);
+  if (!r || !r.included) return;
+  if (!r.overBudget) { toast(`${r.name}: ${E.fmtMoney(r.leftToSpend)} left to spend in ${E.monthLabel(E.monthOf(t.date))}`, 'ok'); return; }
+  const over = -r.leftToSpend;
+  const s = openSheet(`<p class="lead"><b>${esc(r.name)}</b> is <b class="neg">${money(over)} over budget</b> for ${esc(E.monthLabel(E.monthOf(t.date)))}.</p>
+    <p class="muted">Budget ${money(r.target + r.surplus)} · spent ${money(r.actual)}. You can leave it as an overspend, or cover it by moving money from another line.</p>
+    <div class="row-btns"><button class="btn" data-close>Leave it</button><button class="btn primary" data-mv>Move money to cover it</button></div>`, { title: 'Over budget' });
+  s.querySelector('[data-mv]').onclick = () => { closeSheet(s); openMove({ to: r.id, amount: over, month: E.monthOf(t.date) }); };
+}

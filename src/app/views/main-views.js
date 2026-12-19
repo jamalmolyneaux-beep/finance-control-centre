@@ -110,12 +110,20 @@ export function budget() {
   const bm = E.budgetMonth(S(), m);
   const T = bm.totals;
   const groups = C().budget.groups;
-  const rowHtml = (r) => `<li class="brow-item${r.included ? '' : ' muted'}">
-    <div class="bi-top"><b>${esc(r.name)}</b><span class="st st-${r.status}">${{ funded: 'Funded', partial: 'Part funded', unfunded: 'Unfunded', 'n/a': 'Not in budget' }[r.status]}</span></div>
-    <div class="bi-bars"><span class="muted small">Funded</span>${progress(r.funded, r.target, { cls: 'fund' })}<span class="small">${money(r.funded)} / ${money(r.target)}</span>
-    <span class="muted small">Paid</span>${progress(r.actual, r.target + r.surplus, { cls: 'spend', over: r.overBudget })}<span class="small${r.overBudget ? ' neg' : ''}">${money(r.actual)}</span></div>
-    ${r.carried ? `<small class="muted">Includes ${money(r.carried)} carried forward</small>` : ''}${r.surplus ? `<small class="muted">+ ${money(r.surplus)} surplus funding</small>` : ''}
-    ${r.kind === 'internal_capital' ? '<small class="muted">Internal capital to ATM — not personal spending.</small>' : ''}</li>`;
+  const rowHtml = (r) => {
+    const budget = r.target + r.surplus;
+    const lts = r.leftToSpend;
+    const fundTxt = r.status === 'n/a' ? 'Not in budget' : r.status === 'funded' ? 'Fully funded' : r.status === 'partial' ? `${money(r.remainingToFund)} still to fund` : 'Not funded yet';
+    return `<li class="brow-item${r.included ? '' : ' muted'}${r.overBudget ? ' over' : ''}">
+    <div class="bi-top"><b>${esc(r.name)}</b>${r.overBudget ? `<span class="st st-unfunded">Over by ${money(-lts)}</span>` : `<span class="lts"><b>${money(lts)}</b> left</span>`}</div>
+    ${progress(r.actual, budget, { cls: 'spend', over: r.overBudget })}
+    <div class="bi-meta"><span>Spent ${money(r.actual)} of ${money(budget)}</span><span class="st st-${r.status === 'unfunded' ? 'none' : r.status}">${fundTxt}</span></div>
+    ${r.autoFunded ? `<small class="muted">${money(r.autoFunded)} funded by spending from cash you already held</small>` : ''}
+    ${r.shifted ? `<small class="muted">Budget ${r.shifted > 0 ? 'increased' : 'reduced'} by ${money(Math.abs(r.shifted))} this month by moving money</small>` : ''}
+    ${r.carried ? `<small class="muted">Includes ${money(r.carried)} carried forward</small>` : ''}${r.surplus ? `<small class="muted">Includes ${money(r.surplus)} surplus funding</small>` : ''}
+    ${r.kind === 'internal_capital' ? '<small class="muted">Internal capital to ATM — not personal spending.</small>' : ''}
+    ${r.included ? `<div class="bi-act">${r.overBudget ? `<button class="btn sm" data-act="move" data-to="${esc(r.id)}" data-amount="${-lts}">Cover the overspend…</button>` : `<button class="btn sm" data-act="move" data-from="${esc(r.id)}">Move money…</button>`}</div>` : ''}</li>`;
+  };
   const grouped = groups.map((g) => {
     const rows = bm.rows.filter((r) => C().budget.categories.find((c) => c.id === r.id)?.groupId === g.id);
     if (!rows.length) return '';
@@ -124,29 +132,29 @@ export function budget() {
   }).join('');
   const ungrouped = bm.rows.filter((r) => !groups.some((g) => g.id === C().budget.categories.find((c) => c.id === r.id)?.groupId));
   const pf = E.personalSpending(S(), m + '-01', E.monthEnd(m));
-  return pageHead('Personal Budget', `<button class="btn primary" data-act="fund">Fund budget</button>`, '') +
+  return pageHead('Personal Budget', `<button class="btn primary" data-act="fund">Fund budget</button><button class="btn" data-act="move">Move money</button>`, '') +
     `<div class="toolbar">${monthPicker(m)}<button class="btn sm" data-act="go" data-to="settings/budget">Edit categories & targets</button></div>
     <section class="hero"><div><span class="lbl">Monthly budget target</span><b class="huge">${money(T.target)}</b>${T.carried ? `<small>+ ${money(T.carried)} carried forward = ${money(T.effectiveTarget)}</small>` : ''}</div>
       <div class="hero-bar">${progress(Math.min(T.funded, T.effectiveTarget), T.effectiveTarget, { cls: 'fund' })}<span>${T.fundingPct}% funded</span></div></section>
     <div class="stats">
-      ${stat('Total funded', money(T.funded), { sub: T.surplusFunded ? `+ ${money(T.surplusFunded)} surplus` : '' })}
+      ${stat('Left to spend', money(T.leftToSpend), { cls: T.leftToSpend < 0 ? 'warnv' : '', sub: 'Your remaining spending allowance: budget less spending, all lines' })}
+      ${stat('Total funded', money(T.funded), { sub: [T.autoFunded ? `${money(T.autoFunded)} of it by spending from cash` : '', T.surplusFunded ? `+ ${money(T.surplusFunded)} surplus` : ''].filter(Boolean).join(' · ') })}
       ${stat('Remaining to fund', money(T.remainingToFund), { cls: T.remainingToFund ? 'warnv' : '' })}
       ${stat('Actual paid / spent', money(T.actual))}
-      ${stat('Remaining spending allowance', money(T.remainingAllowance))}
       ${stat('Allocated, not yet spent', money(T.allocatedUnspent))}
       ${stat('Surplus / shortfall', money(T.surplusOrShortfall, { sign: true }), { cls: signCls(T.surplusOrShortfall) })}
       ${stat('Unallocated personal money', money(T.unallocatedAvailable))}
       ${stat('Spending outside the budget', money(T.unbudgetedSpending))}
     </div>
-    ${bm.overBudget.length ? `<p class="note warn"><b>Over budget:</b> ${bm.overBudget.map((r) => `${esc(r.name)} (${money(r.actual - r.target - r.surplus)} over)`).join(', ')}</p>` : ''}
+    ${bm.overBudget.length ? `<p class="note warn"><b>Over budget:</b> ${bm.overBudget.map((r) => `${esc(r.name)} (${money(r.actual - r.target - r.surplus)} over)`).join(', ')} <button class="btn sm" data-act="move" data-to="${esc(bm.overBudget[0].id)}" data-amount="${bm.overBudget[0].actual - bm.overBudget[0].target - bm.overBudget[0].surplus}">Cover it</button></p>` : ''}
     ${bm.underfunded.length ? `<p class="note"><b>Underfunded:</b> ${bm.underfunded.map((r) => `${esc(r.name)} (${money(r.remainingToFund)})`).join(', ')}</p>` : ''}
-    <p class="muted small">A budget allocation sets money aside; it is not spending. "Paid" counts actual expenses and transfers recorded against each line.</p>
+    <p class="muted small">Spending on a line counts straight away: it reduces what's left and, if you hadn't set money aside, it counts as funded from cash you already held. "Fund budget" sets money aside from income before you spend. "Move money" shifts money and budget between lines for this month.</p>
     ${grouped}${ungrouped.length ? `<h3 class="grp">Other</h3><ul class="blist">${ungrouped.map(rowHtml).join('')}</ul>` : ''}
     ${card('Spending outside the budget', txnList(bm.unbudgeted, { emptyMsg: 'No unbudgeted spending this month.' }))}
     ${card('Budget proposal vs actual personal spending', `<table class="mini"><thead><tr><th>Line</th><th class="num">Budget</th><th class="num">Actual</th><th class="num">Difference</th></tr></thead><tbody>
       ${bm.rows.filter((r) => r.included).map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${money(r.target)}</td><td class="num">${money(r.actual)}</td><td class="num ${r.actual > r.target ? 'neg' : 'pos'}">${money(r.target - r.actual, { sign: true })}</td></tr>`).join('')}
       <tr class="tot"><td>Personal spending total</td><td></td><td class="num">${money(pf.total)}</td><td></td></tr></tbody></table>`)}
-    ${card('Funding this month', txnList(live().filter((t) => t.kind === 'allocation' && t.month === m), { emptyMsg: 'No funding recorded yet. Tap "Fund budget" when money arrives.' }))}`;
+    ${card('Funding and moves this month', txnList(live().filter((t) => (t.kind === 'allocation' || t.kind === 'budget_move') && t.month === m), { emptyMsg: 'No funding or moves recorded yet. Tap "Fund budget" when money arrives.' }))}`;
 }
 
 // ---------------- Personal Finances ----------------

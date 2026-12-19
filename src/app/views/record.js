@@ -1,7 +1,7 @@
 // Record list rows and the record detail sheet (with audit trail and evidence).
 import { app, S, C, E, store, reverseTxn, restoreTxn, deleteTxnPermanently, attachFiles, removeAttachment } from '../core.js';
 import { esc, money, date, openSheet, closeSheet, confirmDialog, promptDialog, toast, empty } from '../ui.js';
-import { openForm, openAllocation, formTypeOf } from '../forms.js';
+import { openForm, openAllocation, openMove, formTypeOf } from '../forms.js';
 
 const OUT = new Set(['expense', 'biz_expense', 'tax_payment']);
 export function amountOf(t) { return t.kind === 'allocation' ? t.lines.reduce((a, l) => a + l.amount, 0) : t.amount; }
@@ -17,6 +17,7 @@ export function txnRow(t) {
   if ((t.attachments || []).length) badges.push(`<span class="badge">📎 ${t.attachments.length}</span>`);
   if (t.kind === 'transfer') badges.push('<span class="badge grey">Transfer</span>');
   if (t.kind === 'allocation') badges.push('<span class="badge grey">Allocation, not spending</span>');
+  if (t.kind === 'budget_move') badges.push('<span class="badge grey">Budget move, not spending</span>');
   if (t.kind.startsWith('opening')) badges.push('<span class="badge grey">Opening position</span>');
   const cls = t.voided ? 'muted' : OUT.has(t.kind) ? 'neg' : (t.kind === 'income' || t.kind === 'biz_income' || t.kind === 'interest') ? (amt < 0 ? 'neg' : 'pos') : '';
   return `<li><button class="txn${t.voided ? ' void' : ''}" data-act="open-txn" data-id="${esc(t.id)}">
@@ -88,7 +89,7 @@ export async function openRecord(id) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.view) { const f = await store.getFile(b.dataset.view); if (f) window.open(URL.createObjectURL(f.blob), '_blank'); }
     if (b.dataset.unlink) { if (await confirmDialog('Remove this document from the record?', { detail: 'The change is kept in the audit trail and the file stays in your backups.' })) { await removeAttachment(t.id, b.dataset.unlink); closeSheet(el); openRecord(t.id); } }
-    if (b.hasAttribute('data-edit')) { closeSheet(el); if (t.kind === 'allocation') openAllocation({ existing: t }); else if (['opening', 'opening_tax', 'opening_business'].includes(t.kind)) app.openOpening?.(t); else openForm(formTypeOf(t), { existing: t }); }
+    if (b.hasAttribute('data-edit')) { closeSheet(el); if (t.kind === 'budget_move') openMove({ existing: t }); else if (t.kind === 'allocation') openAllocation({ existing: t }); else if (['opening', 'opening_tax', 'opening_business'].includes(t.kind)) app.openOpening?.(t); else openForm(formTypeOf(t), { existing: t }); }
     if (b.hasAttribute('data-fund')) { closeSheet(el); openAllocation({ sourceId: t.id }); }
     if (b.hasAttribute('data-reverse')) {
       const reason = await promptDialog('Reverse this record?', { label: 'Reason (kept in the audit trail)', ok: 'Reverse' });

@@ -152,6 +152,26 @@ def run():
         pg.goto(BASE + '#/debts'); pg.wait_for_timeout(300)
         assert '£1,150.00' in pg.inner_text('main'), 'later statement balance still governs'
 
+        # Spending moves the budget by itself; overspending can be covered by moving money
+        pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')
+        pg.fill('.picker input', '2027-01'); pg.dispatch_event('.picker input', 'change'); pg.wait_for_timeout(200)
+        pg.click('#fab'); pg.click('.quick >> text=Personal expense')
+        f = pg.locator('.sheet form').last
+        f.locator('[name=date]').fill('2027-01-03'); f.locator('[name=amount]').fill('410'); f.locator('[name=merchant]').fill('Costco')
+        f.locator('[name=categoryId]').select_option('food_shop'); f.locator('button[type=submit]').click()
+        pg.wait_for_selector('text=Over budget'); assert '£10.00 over budget' in pg.locator('.sheet').last.inner_text()
+        pg.click('[data-mv]'); f = pg.locator('.sheet form.move').last
+        assert f.locator('[name=to]').input_value() == 'food' and f.locator('[name=amount]').input_value() == '10.00'
+        f.locator('[name=from]').select_option('discretionary'); pg.wait_for_timeout(150)
+        pg.locator('.sheet form.move').last.locator('button.primary').click(); pg.wait_for_timeout(400)
+        food = pg.locator('.brow-item', has_text='Food').first.inner_text()
+        assert 'Over by' not in food and '£0.00 left' in food, food
+        assert 'funded by spending from cash' in food
+        disc = pg.locator('.brow-item', has_text='Discretionary').first.inner_text()
+        assert '£240.00 left' in disc, disc
+        assert '£3,100.00' in pg.inner_text('.hero'), 'monthly total unchanged by the move (Food was raised to £400 earlier)'
+        pg.screenshot(path=f'{SHOTS}/09-budget-move.png', full_page=True)
+
         # Visit every section
         for v in ['overview', 'budget', 'personal', 'debts', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
             pg.goto(BASE + '#/' + v); pg.wait_for_timeout(250)

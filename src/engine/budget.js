@@ -1,5 +1,5 @@
 // Rolling monthly budget: targets (dynamic), funding (allocations), actuals (transactions).
-import { sum, monthOf, addMonths, pctOf, localToday, monthsBetween } from './util.js';
+import { sum, monthOf, addMonths, pctOf, localToday, monthsBetween, fmtMoney } from './util.js';
 import { live, incomePools, getCategory } from './ledger.js';
 
 export const startMonth = (state) => monthOf(state.meta.openingDate || localToday());
@@ -42,23 +42,34 @@ export function linkedCategory(state, t) {
   return null;
 }
 
-function monthMaps(state) {
-  const funded = {}, surplus = {}, actual = {};
+function monthMaps(state, excludeId = null) {
+  const funded = {}, surplus = {}, actual = {}, shift = {}, movedIn = {}, movedOut = {};
   const add = (m, k, cat, v) => { const o = (m[k] ||= {}); o[cat] = (o[cat] || 0) + v; };
   for (const t of live(state)) {
+    if (t.id === excludeId) continue;
     if (t.kind === 'allocation') {
       for (const l of t.lines) add(l.surplus ? surplus : funded, t.month, l.categoryId, l.amount);
+    } else if (t.kind === 'budget_move') {
+      // Moving money between lines: the set-aside money moves, and (optionally) this month's budget with it.
+      add(funded, t.month, t.fromCategoryId, -(t.funding || 0));
+      add(funded, t.month, t.toCategoryId, t.funding || 0);
+      if (t.moveBudget) { add(shift, t.month, t.fromCategoryId, -t.amount); add(shift, t.month, t.toCategoryId, t.amount); }
+      add(movedOut, t.month, t.fromCategoryId, t.amount); add(movedIn, t.month, t.toCategoryId, t.amount);
     } else {
       const c = linkedCategory(state, t);
       if (c) add(actual, monthOf(t.date), c, t.amount);
     }
   }
-  return { funded, surplus, actual };
+  return { funded, surplus, actual, shift, movedIn, movedOut };
 }
 
-export function budgetMonth(state, month) {
+// Spending is always funded: money spent on a line came from cash you held, so a line's
+// funding is the larger of what was allocated to it and what has actually been spent.
+const effectiveFunding = (allocated, spent) => Math.max(allocated, spent, 0);
+
+export function budgetMonth(state, month, { excludeId = null } = {}) {
   const cats = state.config.budget.categories;
-  const { funded, surplus, actual } = monthMaps(state);
+  const { funded, surplus, actual, shift, movedIn, movedOut } = monthMaps(state, excludeId);
   const sm = startMonth(state);
   // Carry forward: unfunded amounts roll into the next month for flagged categories.
   const carried = {};
@@ -67,8 +78,9 @@ export function budgetMonth(state, month) {
     let cf = 0;
     if (month > sm) {
       for (const m of monthsBetween(sm, addMonths(month, -1))) {
-        const eff = baseTarget(c, m) + cf;
-        cf = isIncluded(c, m) ? Math.max(0, eff - (funded[m]?.[c.id] || 0)) : 0;
+        const eff = baseTarget(c, m) + (shift[m]?.[c.id] || 0) + cf;
+        const f = effectiveFunding(funded[m]?.[c.id] || 0, actual[m]?.[c.id] || 0);
+        cf = isIncluded(c, m) ? Math.max(0, eff - f) : 0;
       }
     }
     carried[c.id] = cf;
@@ -79,16 +91,20 @@ export function budgetMonth(state, month) {
       const included = isIncluded(c, month);
       const base = baseTarget(c, month);
       const cf = included ? carried[c.id] || 0 : 0;
-      const target = base + cf;
-      const f = funded[month]?.[c.id] || 0;
+      const sh = included ? shift[month]?.[c.id] || 0 : 0;
+      const target = base + cf + sh;
+      const allocated = funded[month]?.[c.id] || 0;
       const s = surplus[month]?.[c.id] || 0;
       const a = actual[month]?.[c.id] || 0;
+      const f = effectiveFunding(allocated, a);
       const remainingToFund = Math.max(0, target - f);
       return {
         id: c.id, name: c.name, groupId: c.groupId, kind: c.kind, tier: c.tier, included, archived: !isActive(c, month),
-        base, carried: cf, target, funded: f, surplus: s, actual: a, remainingToFund,
+        base, carried: cf, shifted: sh, target, allocated, autoFunded: Math.max(0, a - Math.max(allocated, 0)), funded: f, surplus: s, actual: a, remainingToFund,
+        movedIn: movedIn[month]?.[c.id] || 0, movedOut: movedOut[month]?.[c.id] || 0,
         status: target === 0 ? 'n/a' : f >= target ? 'funded' : f > 0 ? 'partial' : 'unfunded',
-        overBudget: included && a > target + s, unspentAllocated: Math.max(0, f + s - a),
+        leftToSpend: target + s - a, overBudget: included && a > target + s,
+        unspentAllocated: Math.max(0, allocated + s - a), movable: Math.max(0, allocated + s - a),
         remainingAllowance: Math.max(0, target - a),
       };
     });
@@ -104,9 +120,10 @@ export function budgetMonth(state, month) {
     month, rows,
     totals: {
       target: total, carried: sum(inc, (r) => r.carried), effectiveTarget: effTarget,
-      funded: fundedTotal, surplusFunded: surplusTotal,
+      funded: fundedTotal, allocated: sum(rows, (r) => Math.max(0, r.allocated)), autoFunded: sum(rows, (r) => r.autoFunded), surplusFunded: surplusTotal,
       actual: sum(rows, (r) => r.actual),
       remainingToFund: sum(inc, (r) => r.remainingToFund),
+      leftToSpend: sum(inc, (r) => r.leftToSpend),
       remainingAllowance: sum(inc.filter((r) => r.kind === 'spending' || r.kind === 'commitment'), (r) => r.remainingAllowance),
       allocatedUnspent: sum(rows, (r) => r.unspentAllocated),
       fundingPct: effTarget ? Math.round((fundedCapped / effTarget) * 1000) / 10 : 0,
@@ -118,6 +135,29 @@ export function budgetMonth(state, month) {
     underfunded: inc.filter((r) => r.status !== 'funded' && r.target > 0),
     unbudgeted,
   };
+}
+
+export function validateBudgetMove(state, t) {
+  const e = [];
+  if (!/^\d{4}-\d{2}$/.test(t.month || '')) e.push('Budget month is required.');
+  if (!t.fromCategoryId || !t.toCategoryId) e.push('Choose the line to move from and the line to move to.');
+  else if (t.fromCategoryId === t.toCategoryId) e.push('Choose two different budget lines.');
+  if (!Number.isInteger(t.amount) || t.amount <= 0) e.push('Enter an amount to move.');
+  if (!Number.isInteger(t.funding) || t.funding < 0 || t.funding > t.amount) e.push('Invalid amount of funding moved.');
+  if (e.length) return e;
+  const bm = budgetMonth(state, t.month, { excludeId: t.id });
+  const from = bm.rows.find((r) => r.id === t.fromCategoryId);
+  if (!from) return ['That budget line is not active in this month.'];
+  if (t.funding > from.movable) e.push(`Only ${fmtMoney(from.movable)} set aside for ${from.name} is unspent, so that is the most that can be moved.`);
+  if (!t.moveBudget && t.funding !== t.amount) e.push(`${from.name} only has ${fmtMoney(from.movable)} set aside and unspent. Move that much, or also move the budget amount.`);
+  if (t.moveBudget && t.amount > from.target) e.push(`${from.name} only has a budget of ${fmtMoney(from.target)} this month.`);
+  return e;
+}
+
+// How much set-aside money a move takes with it: as much of the amount as is unspent on the line.
+export function moveFunding(state, month, fromId, amount, excludeId = null) {
+  const r = budgetMonth(state, month, { excludeId }).rows.find((x) => x.id === fromId);
+  return Math.min(amount, r ? r.movable : 0);
 }
 
 // Suggest how to split an amount across the month's budget, following the

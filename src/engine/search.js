@@ -8,7 +8,7 @@ const findIn = (list, id) => (list || []).find((x) => x.id === id);
 
 export function describeTxn(state, t) {
   const biz = t.businessId ? getBiz(state, t.businessId) : null;
-  const sectionOf = { income: 'Income', biz_income: biz?.name || 'Business', expense: 'Personal', biz_expense: 'Business expenses', transfer: 'Personal', allocation: 'Budget', opening: 'Opening position', opening_tax: 'Tax', opening_business: 'Opening position', valuation: 'Savings & Investments', interest: 'Savings & Investments', tax_payment: 'Tax', tax_confirmation: 'Tax' };
+  const sectionOf = { budget_move: 'Budget', income: 'Income', biz_income: biz?.name || 'Business', expense: 'Personal', biz_expense: 'Business expenses', transfer: 'Personal', allocation: 'Budget', opening: 'Opening position', opening_tax: 'Tax', opening_business: 'Opening position', valuation: 'Savings & Investments', interest: 'Savings & Investments', tax_payment: 'Tax', tax_confirmation: 'Tax' };
   let title = KINDS[t.kind] || t.kind, sub = '';
   switch (t.kind) {
     case 'income': {
@@ -36,6 +36,7 @@ export function describeTxn(state, t) {
     }
     case 'transfer': title = `${accName(state, t.fromAccountId)} → ${accName(state, t.toAccountId)}`; sub = t.description || 'Transfer'; break;
     case 'allocation': title = `Budget funding – ${monthLabel(t.month)}`; sub = t.lines.map((l) => getCategory(state, l.categoryId)?.name).filter(Boolean).join(', '); break;
+    case 'budget_move': title = `Moved ${fmtMoney(t.amount)}: ${getCategory(state, t.fromCategoryId)?.name || '?'} → ${getCategory(state, t.toCategoryId)?.name || '?'}`; sub = `${monthLabel(t.month)} · ${t.moveBudget ? 'money and budget moved' : 'money moved'}`; break;
     case 'opening': title = `Opening balance – ${accName(state, t.accountId)}`; break;
     case 'opening_tax': title = `Opening tax position ${t.taxYear}`; break;
     case 'opening_business': title = `Opening position – ${biz?.name || ''} ${t.taxYear || ''}`; break;
@@ -58,7 +59,7 @@ export function buildIndex(state) {
     const extra = [
       t.notes, t.description, t.merchant, t.supplier, t.payPeriod, t.voidReason, KINDS[t.kind], INCOME_CLASSES[t.classification], TAX_TREATMENTS[t.taxTreatment],
       accName(state, t.accountId), accName(state, t.fromAccountId), accName(state, t.toAccountId),
-      findIn(C.personalCategories, t.categoryId)?.name, getCategory(state, t.budgetCategoryId)?.name,
+      findIn(C.personalCategories, t.categoryId)?.name, getCategory(state, t.budgetCategoryId)?.name, getCategory(state, t.fromCategoryId)?.name, getCategory(state, t.toCategoryId)?.name,
       ...(t.attachments || []).map((a) => a.name), ...Object.values(t.custom || {}), ...(t.history || []).map((h) => h.note),
       date, t.date, date && fmtDate(date), date && monthLabel(date.slice(0, 7)), date && MONTH_NAMES[+date.slice(5, 7) - 1] + ' ' + date.slice(0, 4),
       amount != null ? fmtMoney(amount) : '', amount != null ? (amount / 100).toFixed(2) : '',

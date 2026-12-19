@@ -1,6 +1,7 @@
 // The ledger: one list of records. Every figure in the app is derived from it,
 // so editing or backdating a record recalculates everything that depends on it.
 import { uid, isDate, sum, clone } from './util.js';
+import { validateBudgetMove } from './budget.js';
 
 export const live = (state) => state.txns.filter((t) => !t.voided);
 export const effDate = (t) => t.payDate || t.date;
@@ -46,7 +47,7 @@ export function unvoidTxn(t, now = new Date().toISOString()) {
 // ---------- validation ----------
 export function validateTxn(state, t) {
   const e = [];
-  const needAmount = !['opening_tax', 'opening_business', 'allocation', 'tax_confirmation'].includes(t.kind);
+  const needAmount = !['opening_tax', 'opening_business', 'allocation', 'tax_confirmation', 'budget_move'].includes(t.kind);
   if (!isDate(t.date)) e.push('A valid date is required.');
   if (t.payDate && !isDate(t.payDate)) e.push('Payment date is not a valid date.');
   if (needAmount) {
@@ -78,6 +79,7 @@ export function validateTxn(state, t) {
       break;
     case 'valuation': case 'interest': acc(t.accountId, 'Account'); break;
     case 'allocation': e.push(...validateAllocation(state, t)); break;
+    case 'budget_move': e.push(...validateBudgetMove(state, t)); break;
     default: break;
   }
   return e;

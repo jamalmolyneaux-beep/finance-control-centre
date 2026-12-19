@@ -4,7 +4,7 @@ A mobile-first web app (installable PWA) for personal finances, the monthly budg
 
 - **No build step and no server.** It's plain HTML, CSS and ES modules, so it runs on GitHub Pages as it is.
 - **Your data stays on your device.** It's saved automatically in the browser's IndexedDB, including receipt photos and PDFs. Nothing is sent anywhere. Use **Settings → Your data → Full backup** regularly.
-- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 56 unit tests cover it. The interface only reads from it.
+- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 64 unit tests cover it. The interface only reads from it.
 
 ## Put it on GitHub Pages
 
@@ -52,6 +52,8 @@ sw.js, manifest.webmanifest  offline/PWA support
 - **One ledger.** Every figure is derived from the list of records, never stored, so editing or backdating any record recalculates the budget, business profit, tax, savings, comparisons and restatements.
 - **Money is held as integer pence.** Floating-point drift isn't possible.
 - **Budget target vs funding vs spending vs cash** are four separate things. Allocating £300 to Food sets money aside; only a recorded expense or transfer counts as paid.
+- **Spending moves the budget by itself.** An expense linked to a budget line immediately reduces what's left on that line. If you hadn't set money aside, the line counts as funded by the spending (from cash you already held), so payday funding only proposes what's still missing. A line shows "Over by £X" once spending passes its budget, and saving an overspend offers to cover it.
+- **Moving money between lines.** "Move money" takes money set aside on one line (only the unspent part) and gives it to another. By default it also moves that month's budget amount, so your monthly total and future months are unchanged. It's a record you can edit or reverse, and it isn't spending.
 - **Rolling funding.** Each income record makes an amount of *personal money available*: net pay for PAYE, and for business income the amount after business-cost and tax set-asides. You allocate it to budget lines, and the app refuses to allocate the same money twice. "Money I already hold" can also fund the budget, but it's never counted as income.
 - **Target changes are dated.** A new target applies from a chosen month, so past months, and snapshots, keep their original targets. Removing a category archives it from a month and keeps its history.
 - **Debts** (credit cards, loans, overdrafts, BNPL, car finance, money owed to family) are personal accounts with a negative balance. You add a debt with what you owe on a date. A repayment is a transfer, so it isn't spending. Card purchases count as spending once, when made. Interest and charges are spending in "Debt interest and charges". "Update balance" sets the amount owed from a statement. Payoff dates and interest are estimates from the APR and monthly payment. A debt with records is archived rather than deleted, so its history is kept.
