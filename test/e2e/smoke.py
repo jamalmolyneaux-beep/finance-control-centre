@@ -178,6 +178,20 @@ def run():
             assert '£3,100.00' in pg.inner_text('.hero'), 'monthly total unchanged by the move (Food was raised to £400 earlier)'
             pg.screenshot(path=f'{SHOTS}/09-budget-move.png', full_page=True)
 
+            # Extra income above the budget is shared out 80/10/10 into the budget
+            pg.click('#fab'); pg.click('.quick >> text=Marston pay')
+            f = pg.locator('.sheet form').last
+            f.locator('[name=date]').fill('2027-02-26'); f.locator('[name=amount]').fill('3600')
+            f.locator('button[type=submit]').click(); pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')
+            pg.fill('.picker input', '2027-02'); pg.dispatch_event('.picker input', 'change'); pg.wait_for_timeout(300)
+            main = pg.inner_text('main')
+            assert '£500.00 more than your £3,100.00 budget' in main, 'Food was raised to £400 earlier, so the budget is £3,100'
+            assert '+£400.00' in main and '+£50.00' in main
+            t212 = pg.locator('.brow-item', has_text='Trading 212').first.inner_text()
+            assert 'Includes £400.00 from extra income' in t212 and 'of £1,045.00' in t212, t212
+            pg.screenshot(path=f'{SHOTS}/10-extra-income.png', full_page=True)
+
             # Visit every section
             for v in ['overview', 'budget', 'personal', 'debts', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
                 pg.goto(BASE + '#/' + v); pg.wait_for_timeout(250)

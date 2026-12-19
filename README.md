@@ -4,7 +4,7 @@ A mobile-first web app (installable PWA) for personal finances, the monthly budg
 
 - **No build step and no server.** It's plain HTML, CSS and ES modules, so it runs on GitHub Pages as it is.
 - **Your data stays on your device.** It's saved automatically in the browser's IndexedDB, including receipt photos and PDFs. Nothing is sent anywhere. Use **Settings → Your data → Full backup** regularly.
-- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 65 unit tests cover it. The interface only reads from it.
+- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 72 unit tests cover it. The interface only reads from it.
 
 ## Put it on GitHub Pages
 
@@ -52,6 +52,7 @@ sw.js, manifest.webmanifest  offline/PWA support
 - **One ledger.** Every figure is derived from the list of records, never stored, so editing or backdating any record recalculates the budget, business profit, tax, savings, comparisons and restatements.
 - **Money is held as integer pence.** Floating-point drift isn't possible.
 - **The budget is a spending limit per line.** Each line shows what you've spent (or, for savings, investment and ATM lines, paid in) against its budget for the month, and whether you're within it or over. Spending counts the moment you record it. Paying more than planned into a savings line shows as "more than planned", not as an overspend. An optional setting rolls anything unspent into next month.
+- **Extra income rule (80/10/10).** If the personal income received in a month (net pay, business income after cost and tax set-asides, other personal income) is more than that month's budget, the extra is added to the budget for that month: 80% Trading 212, 10% Payment to Mum, 10% Discretionary by default. It recalculates as income arrives or is reversed, can be edited or switched off in Settings, and next month starts from the normal budget.
 - **Move budget** lowers one line and raises another for one month only, so the monthly total and future months stay the same. It's a record you can edit or reverse.
 - **Target changes are dated.** A new target applies from a chosen month, so past months, and snapshots, keep their original targets. Removing a category archives it from a month and keeps its history.
 - **Debts** (credit cards, loans, overdrafts, BNPL, car finance, money owed to family) are personal accounts with a negative balance. You add a debt with what you owe on a date. A repayment is a transfer, so it isn't spending. Card purchases count as spending once, when made. Interest and charges are spending in "Debt interest and charges". "Update balance" sets the amount owed from a statement. Payoff dates and interest are estimates from the APR and monthly payment. A debt with records is archived rather than deleted, so its history is kept.

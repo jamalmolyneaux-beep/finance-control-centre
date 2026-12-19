@@ -45,7 +45,8 @@ export function overview() {
   </div>${debtsNow.debts.length ? '' : '<p class="muted small">Owe money on a card, loan or overdraft? <button class="btn sm" data-act="debt-add">Add a debt</button></p>'}`);
   W.budget = card(`Budget – ${E.monthLabel(E.monthOf(t))}`, `${progress(bm.totals.spent + bm.totals.paidIn, bm.totals.effectiveTarget, { cls: 'spend' })}
     <div class="stats">${stat('Budget', money(bm.totals.effectiveTarget))}${stat('Spent', money(bm.totals.spent))}${stat('Saved and invested', money(bm.totals.paidIn))}${stat('Left to spend', money(Math.max(0, bm.totals.leftOnSpendingLines + bm.totals.overspend)))}</div>
-    ${bm.overBudget.length ? `<p class="note warn">Over budget: ${bm.overBudget.map((r) => `${esc(r.name)} by ${money(r.actual - r.target)}`).join(', ')}</p>` : ''}`, { act: '<button class="btn sm" data-act="go" data-to="budget">Open</button>' });
+    ${bm.overBudget.length ? `<p class="note warn">Over budget: ${bm.overBudget.map((r) => `${esc(r.name)} by ${money(r.actual - r.target)}`).join(', ')}</p>` : ''}
+    ${bm.totals.extraBudget ? `<p class="note">Income is ${money(bm.totals.extraIncome)} above your budget this month, so ${money(bm.totals.extraBudget)} has been added to your budget lines.</p>` : ''}`, { act: '<button class="btn sm" data-act="go" data-to="budget">Open</button>' });
 
   const employment = card('Employment – Marston', `<div class="stats">${stat('Net pay received', money(payeNet), { sub: esc(plabel) })}${stat('Gross taxable pay', money(payeGross))}${stat('PAYE tax deducted', money(payeTax))}</div>`);
   const biz = bizCards.map(({ b, pl }) => card(b.name, `<div class="stats">${stat('Revenue', money(pl.revenue))}${stat('Expenses', money(pl.expenses))}${stat('Profit', money(pl.profit), { cls: signCls(pl.profit) })}
@@ -103,6 +104,19 @@ function reminders() {
 }
 
 // ---------------- Personal Budget ----------------
+function extraCard(bm) {
+  const x = bm.extraIncome, T = bm.totals;
+  const name = (id) => C().budget.categories.find((c) => c.id === id)?.name || id;
+  const rule = C().surplusRule.lines.filter((l) => l.pct > 0).map((l) => `${l.pct}% ${esc(name(l.categoryId))}`).join(', ');
+  if (!x.enabled) return `<p class="muted small">Extra income rule is off. <button class="linkbtn" data-act="go" data-to="settings/surplus">Turn it on</button></p>`;
+  const body = x.extra > 0
+    ? `<p>You've received <b>${money(x.income)}</b> this month, <b>${money(x.extra)} more than your ${money(x.planned)} budget</b>. It's been added to:</p>
+       <ul class="acc">${x.parts.map((p) => `<li><span><b>${esc(name(p.categoryId))}</b><small>${p.pct}% of the extra</small></span><b class="pos">+${money(p.amount)}</b></li>`).join('')}</ul>
+       ${x.applied < x.extra ? `<p class="muted small">${money(x.extra - x.applied)} isn't covered by the rule's percentages.</p>` : ''}`
+    : `<p>Received so far: <b>${money(x.income)}</b> of your ${money(x.planned)} budget. Anything above ${money(x.planned)} this month is shared out as ${rule}.</p>${progress(x.income, x.planned, { cls: 'fund' })}`;
+  return card('Extra income', body + '<p class="muted small">Counts take-home money: net pay, business income after cost and tax set-asides, and other personal income. Updates as income arrives.</p>', { act: '<button class="btn sm" data-act="go" data-to="settings/surplus">Edit rule</button>' });
+}
+
 // The budget is a spending limit per line: what you've spent against it, and whether you're within it or over.
 export function budget() {
   const m = ui.month;
@@ -122,6 +136,7 @@ export function budget() {
     ${progress(r.actual, r.target, { cls: r.contribution ? 'fund' : 'spend', over: r.overBudget })}
     <div class="bi-meta"><span>${verb} ${money(r.actual)} of ${money(r.target)}</span>${r.included ? `<button class="linkbtn" data-act="move" ${r.overBudget ? `data-to="${esc(r.id)}" data-amount="${-lts}">Cover from another line` : `data-from="${esc(r.id)}">Move budget`}</button>` : ''}</div>
     ${r.shifted ? `<small class="muted">Budget ${r.shifted > 0 ? 'raised' : 'lowered'} by ${money(Math.abs(r.shifted))} this month (moved between lines)</small>` : ''}
+    ${r.extra ? `<small class="extra-note">Includes ${money(r.extra)} from extra income this month</small>` : ''}
     ${r.carried ? `<small class="muted">Includes ${money(r.carried)} unspent from last month</small>` : ''}
     ${r.kind === 'internal_capital' ? '<small class="muted">Capital paid into ATM — not personal spending.</small>' : ''}</li>`;
   };
@@ -139,7 +154,7 @@ export function budget() {
   return pageHead('Personal Budget', `<button class="btn" data-act="move">Move budget</button><button class="btn" data-act="go" data-to="settings/budget">Edit budget</button>`) +
     `<div class="toolbar">${monthPicker(m)}</div>
     <section class="hero"><div><span class="lbl">Budget for ${esc(E.monthLabel(m))}</span><b class="huge">${money(T.effectiveTarget)}</b>
-      <small>${money(used)} spent and paid so far · ${left >= 0 ? `${money(left)} left` : `${money(-left)} over in total`}</small></div>
+      <small>${money(used)} spent and paid so far · ${left >= 0 ? `${money(left)} left` : `${money(-left)} over in total`}${T.extraBudget ? ` · includes ${money(T.extraBudget)} from extra income` : ''}</small></div>
       <div class="hero-bar">${progress(used, T.effectiveTarget, { cls: 'spend', over: left < 0 })}<span>${T.effectiveTarget ? Math.round((used / T.effectiveTarget) * 100) : 0}% used</span></div></section>
     <div class="stats">
       ${stat('Spent', money(T.spent), { sub: `of ${money(T.spendingBudget)} for spending and bills` })}
@@ -149,6 +164,7 @@ export function budget() {
       ${stat('Spending outside the budget', money(T.unbudgetedSpending))}
     </div>
     ${bm.overBudget.length ? `<p class="note warn"><b>Over budget:</b> ${bm.overBudget.map((r) => `${esc(r.name)} by ${money(r.actual - r.target)}`).join(', ')}.</p>` : ''}
+    ${extraCard(bm)}
     ${grouped}${ungrouped.length ? `<h3 class="grp">Other</h3><ul class="blist">${ungrouped.map(rowHtml).join('')}</ul>` : ''}
     <p class="muted small">Spending counts against a line as soon as you record it. "Move budget" lowers one line and raises another for this month only, so your total stays the same.</p>
     ${card('Spending outside the budget', txnList(bm.unbudgeted, { emptyMsg: 'No spending outside the budget this month.' }))}

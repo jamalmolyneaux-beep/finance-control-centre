@@ -1,6 +1,6 @@
 // Rolling monthly budget: targets (dynamic), funding (allocations), actuals (transactions).
 import { sum, monthOf, addMonths, pctOf, localToday, monthsBetween, fmtMoney } from './util.js';
-import { live, incomePools, getCategory } from './ledger.js';
+import { live, incomePools, getCategory, personalAvailable, effDate } from './ledger.js';
 
 export const startMonth = (state) => monthOf(state.meta.openingDate || localToday());
 
@@ -86,6 +86,11 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
     }
     carried[c.id] = cf;
   }
+  // Extra income: personal money received this month above the month's budget is split by the rule
+  // (80/10/10 by default) and added to those lines' budgets. It updates as income arrives.
+  const planned = (c) => (isIncluded(c, month) ? baseTarget(c, month) + (carried[c.id] || 0) + (shift[month]?.[c.id] || 0) : 0);
+  const plannedTotal = sum(cats, planned);
+  const extra = extraIncomeSplit(state, month, plannedTotal);
   const rows = cats
     .filter((c) => isActive(c, month) || (funded[month]?.[c.id]) || (actual[month]?.[c.id]))
     .map((c) => {
@@ -93,7 +98,8 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
       const base = baseTarget(c, month);
       const cf = included ? carried[c.id] || 0 : 0;
       const sh = included ? shift[month]?.[c.id] || 0 : 0;
-      const target = base + cf + sh;
+      const ex = included ? extra.byCategory[c.id] || 0 : 0;
+      const target = base + cf + sh + ex;
       const allocated = funded[month]?.[c.id] || 0;
       const s = surplus[month]?.[c.id] || 0;
       const a = actual[month]?.[c.id] || 0;
@@ -102,7 +108,7 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
       const contribution = CONTRIBUTION_KINDS.has(c.kind); // savings, investments, ATM capital: paying in more is not overspending
       return {
         id: c.id, name: c.name, groupId: c.groupId, kind: c.kind, tier: c.tier, included, archived: !isActive(c, month), contribution,
-        base, carried: cf, shifted: sh, target, allocated, autoFunded: Math.max(0, a - Math.max(allocated, 0)), funded: f, surplus: s, actual: a, remainingToFund,
+        base, carried: cf, shifted: sh, extra: ex, target, allocated, autoFunded: Math.max(0, a - Math.max(allocated, 0)), funded: f, surplus: s, actual: a, remainingToFund,
         movedIn: movedIn[month]?.[c.id] || 0, movedOut: movedOut[month]?.[c.id] || 0,
         status: target === 0 ? 'n/a' : f >= target ? 'funded' : f > 0 ? 'partial' : 'unfunded',
         leftToSpend: target - a, overBudget: included && !contribution && a > target, ahead: included && contribution && a > target,
@@ -120,8 +126,9 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
   const pools = incomePools(state);
   const unbudgeted = live(state).filter((t) => t.kind === 'expense' && monthOf(t.date) === month && !linkedCategory(state, t));
   return {
-    month, rows,
+    month, rows, extraIncome: extra,
     totals: {
+      plannedBudget: plannedTotal, incomeReceived: extra.income, extraIncome: extra.extra, extraBudget: extra.applied,
       target: total, carried: sum(inc, (r) => r.carried), effectiveTarget: effTarget,
       funded: fundedTotal, allocated: sum(rows, (r) => Math.max(0, r.allocated)), autoFunded: sum(rows, (r) => r.autoFunded), surplusFunded: surplusTotal,
       actual: sum(rows, (r) => r.actual),
@@ -167,6 +174,27 @@ export function validateBudgetMove(state, t) {
 export function moveFunding(state, month, fromId, amount, excludeId = null) {
   const r = budgetMonth(state, month, { excludeId }).rows.find((x) => x.id === fromId);
   return Math.min(amount, r ? r.movable : 0);
+}
+
+// Personal money received in a month: take-home pay, business income after its cost and tax set-asides,
+// and other personal income. Transfers, items needing review and money kept in a business don't count.
+export function incomeReceived(state, month) {
+  return sum(live(state).filter((t) => (t.kind === 'income' || t.kind === 'biz_income') && monthOf(effDate(t)) === month), (t) => personalAvailable(state, t));
+}
+
+export function extraIncomeSplit(state, month, plannedTotal) {
+  const rule = state.config.surplusRule;
+  const income = incomeReceived(state, month);
+  const extra = Math.max(0, income - plannedTotal);
+  const byCategory = {};
+  const parts = [];
+  if (rule.enabled && extra > 0) {
+    const valid = rule.lines.filter((l) => l.pct > 0 && state.config.budget.categories.some((c) => c.id === l.categoryId && isIncluded(c, month)));
+    for (const l of valid) parts.push({ categoryId: l.categoryId, pct: l.pct, amount: pctOf(extra, l.pct) });
+    if (sum(valid, (l) => l.pct) === 100 && parts.length) parts[0].amount += extra - sum(parts, (x) => x.amount); // keep every penny
+    for (const x of parts) byCategory[x.categoryId] = (byCategory[x.categoryId] || 0) + x.amount;
+  }
+  return { enabled: !!rule.enabled, income, planned: plannedTotal, extra, applied: sum(parts, (x) => x.amount), parts, byCategory };
 }
 
 // Suggest how to split an amount across the month's budget, following the
