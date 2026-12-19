@@ -5,7 +5,7 @@ import { card, pageHead } from './common.js';
 
 const used = (pred) => S().txns.some(pred);
 const SECTIONS = [
-  ['Budget targets and structure', [['budget', 'Budget categories, headings and targets'], ['priority', 'Allocation priority'], ['surplus', 'Surplus-income rule']]],
+  ['Budget targets and structure', [['budget', 'Budget categories, headings and amounts']]],
   ['Accounts and savings', [['accounts', 'Accounts (bank, savings, investments, business)'], ['savingsrule', 'Emergency fund and savings threshold']]],
   ['Businesses and income', [['businesses', 'Businesses, clients, work types and expense categories'], ['income', 'Income sources'], ['personalcats', 'Personal spending categories']]],
   ['Business settings', [['atm', 'ATM arrangement (percentages, threshold, entitlements)']]],
@@ -52,9 +52,9 @@ function budgetEditor() {
   const cats = C().budget.categories;
   const groups = C().budget.groups;
   const total = E.budgetTotal(C(), m);
-  return `<p class="note">Current monthly total: <b>${money(total)}</b> — always the sum of the active categories below. Target changes apply from the month you choose; earlier months keep their old targets.</p>
+  return `<p class="note">Current monthly total: <b>${money(total)}</b> — always the sum of the active lines below. A change applies from the month you choose; earlier months keep their old amounts.</p>
     ${card('Headings', `<ul class="ed">${groups.map((g, i) => `<li><span><b>${esc(g.name)}</b>${g.archived ? ' <em class="tag">archived</em>' : ''}</span>${rowBtns('group', i)}</li>`).join('')}</ul><button class="btn sm" data-ed="group" data-op="add">+ Heading</button>`)}
-    ${card('Categories', `<ul class="ed">${cats.map((c, i) => { const e = E.targetEntry(c, m); const arch = c.archivedFrom && c.archivedFrom <= m; return `<li class="${arch ? 'muted' : ''}"><span><b>${esc(c.name)}</b><small>${money(e?.amount || 0)} · ${esc(E.CATEGORY_KINDS[c.kind])} · ${esc(C().tierLabels[c.tier] || c.tier)} · ${esc(groups.find((g) => g.id === c.groupId)?.name || 'No heading')}${e && !e.included ? ' · not in budget' : ''}${c.carryForward ? ' · carries forward' : ''}${arch ? ` · archived from ${E.monthLabel(c.archivedFrom)}` : ''}</small></span>${rowBtns('cat', i)}</li>`; }).join('')}</ul>
+    ${card('Categories', `<ul class="ed">${cats.map((c, i) => { const e = E.targetEntry(c, m); const arch = c.archivedFrom && c.archivedFrom <= m; return `<li class="${arch ? 'muted' : ''}"><span><b>${esc(c.name)}</b><small>${money(e?.amount || 0)} · ${esc(E.CATEGORY_KINDS[c.kind])} · ${esc(groups.find((g) => g.id === c.groupId)?.name || 'No heading')}${e && !e.included ? ' · not in budget' : ''}${c.carryForward ? ' · unspent rolls over' : ''}${arch ? ` · archived from ${E.monthLabel(c.archivedFrom)}` : ''}</small></span>${rowBtns('cat', i)}</li>`; }).join('')}</ul>
       <button class="btn sm primary" data-ed="cat" data-op="add">+ Category</button>`)}`;
 }
 function catFields(c) {
@@ -62,13 +62,12 @@ function catFields(c) {
   return [
     { name: 'name', label: 'Name', required: true }, { name: 'description', label: 'Description' },
     { name: 'groupId', label: 'Heading', type: 'select', options: [['', 'None'], ...C().budget.groups.filter((g) => !g.archived).map((g) => [g.id, g.name])] },
-    { name: 'amount', label: 'Monthly target', type: 'money', required: true }, { name: 'from', label: 'Target applies from', type: 'month', required: true, hint: 'Earlier months keep their previous target.' },
+    { name: 'amount', label: 'Monthly budget', type: 'money', required: true }, { name: 'from', label: 'Applies from', type: 'month', required: true, hint: 'Earlier months keep their previous budget.' },
     { name: 'included', label: 'Included in the monthly budget total', type: 'checkbox' },
-    { name: 'kind', label: 'Type', type: 'select', options: Object.entries(E.CATEGORY_KINDS) },
-    { name: 'tier', label: 'Allocation priority', type: 'select', options: C().allocationPriority.filter((t) => !['business_costs', 'tax_reserve'].includes(t)).map((t) => [t, C().tierLabels[t] || t]) },
-    { name: 'recurring', label: 'Recurring every month', type: 'checkbox' }, { name: 'carryForward', label: 'Carry unfunded amounts into next month', type: 'checkbox' },
+    { name: 'kind', label: 'Type', type: 'select', options: Object.entries(E.CATEGORY_KINDS), hint: 'Saving, investment and internal capital lines track money paid in: going past the plan is not an overspend.' },
+    { name: 'recurring', label: 'Recurring every month', type: 'checkbox' }, { name: 'carryForward', label: 'Roll anything unspent into next month', type: 'checkbox' },
     { name: 'targetDate', label: 'Target date', type: 'date' },
-    { name: 'linkAccountId', label: 'Transfers to this account count against this line', type: 'select', options: [['', 'None'], ...C().accounts.map((a) => [a.id, a.name])] },
+    { name: 'linkAccountId', label: 'Money paid into this account counts against this line', type: 'select', options: [['', 'None'], ...C().accounts.map((a) => [a.id, a.name])] },
     { name: 'notes', label: 'Notes', type: 'textarea' },
     ...(c ? [{ name: 'archivedFrom', label: 'Archive from month (leave blank to keep active)', type: 'month' }] : []),
   ].map((f) => (f.name === 'from' ? { ...f, value: m } : f));

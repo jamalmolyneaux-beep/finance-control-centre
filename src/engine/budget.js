@@ -66,6 +66,7 @@ function monthMaps(state, excludeId = null) {
 // Spending is always funded: money spent on a line came from cash you held, so a line's
 // funding is the larger of what was allocated to it and what has actually been spent.
 const effectiveFunding = (allocated, spent) => Math.max(allocated, spent, 0);
+export const CONTRIBUTION_KINDS = new Set(['saving', 'investment', 'internal_capital']);
 
 export function budgetMonth(state, month, { excludeId = null } = {}) {
   const cats = state.config.budget.categories;
@@ -78,9 +79,9 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
     let cf = 0;
     if (month > sm) {
       for (const m of monthsBetween(sm, addMonths(month, -1))) {
+        // Unspent budget rolls into the next month for lines set to carry forward.
         const eff = baseTarget(c, m) + (shift[m]?.[c.id] || 0) + cf;
-        const f = effectiveFunding(funded[m]?.[c.id] || 0, actual[m]?.[c.id] || 0);
-        cf = isIncluded(c, m) ? Math.max(0, eff - f) : 0;
+        cf = isIncluded(c, m) ? Math.max(0, eff - (actual[m]?.[c.id] || 0)) : 0;
       }
     }
     carried[c.id] = cf;
@@ -98,12 +99,14 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
       const a = actual[month]?.[c.id] || 0;
       const f = effectiveFunding(allocated, a);
       const remainingToFund = Math.max(0, target - f);
+      const contribution = CONTRIBUTION_KINDS.has(c.kind); // savings, investments, ATM capital: paying in more is not overspending
       return {
-        id: c.id, name: c.name, groupId: c.groupId, kind: c.kind, tier: c.tier, included, archived: !isActive(c, month),
+        id: c.id, name: c.name, groupId: c.groupId, kind: c.kind, tier: c.tier, included, archived: !isActive(c, month), contribution,
         base, carried: cf, shifted: sh, target, allocated, autoFunded: Math.max(0, a - Math.max(allocated, 0)), funded: f, surplus: s, actual: a, remainingToFund,
         movedIn: movedIn[month]?.[c.id] || 0, movedOut: movedOut[month]?.[c.id] || 0,
         status: target === 0 ? 'n/a' : f >= target ? 'funded' : f > 0 ? 'partial' : 'unfunded',
-        leftToSpend: target + s - a, overBudget: included && a > target + s,
+        leftToSpend: target - a, overBudget: included && !contribution && a > target, ahead: included && contribution && a > target,
+        budgetStatus: !included || target === 0 ? (a > 0 && !contribution ? 'over' : 'n/a') : a > target ? (contribution ? 'ahead' : 'over') : a === target ? 'met' : 'within',
         unspentAllocated: Math.max(0, allocated + s - a), movable: Math.max(0, allocated + s - a),
         remainingAllowance: Math.max(0, target - a),
       };
@@ -124,6 +127,12 @@ export function budgetMonth(state, month, { excludeId = null } = {}) {
       actual: sum(rows, (r) => r.actual),
       remainingToFund: sum(inc, (r) => r.remainingToFund),
       leftToSpend: sum(inc, (r) => r.leftToSpend),
+      spent: sum(rows.filter((r) => !r.contribution), (r) => r.actual),
+      paidIn: sum(rows.filter((r) => r.contribution), (r) => r.actual),
+      spendingBudget: sum(inc.filter((r) => !r.contribution), (r) => r.target),
+      contributionBudget: sum(inc.filter((r) => r.contribution), (r) => r.target),
+      leftOnSpendingLines: sum(inc.filter((r) => !r.contribution), (r) => r.leftToSpend),
+      overspend: sum(rows.filter((r) => r.overBudget), (r) => r.actual - r.target),
       remainingAllowance: sum(inc.filter((r) => r.kind === 'spending' || r.kind === 'commitment'), (r) => r.remainingAllowance),
       allocatedUnspent: sum(rows, (r) => r.unspentAllocated),
       fundingPct: effTarget ? Math.round((fundedCapped / effTarget) * 1000) / 10 : 0,

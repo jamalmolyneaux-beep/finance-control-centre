@@ -124,3 +124,19 @@ test('a move is not spending, income or a cash movement', () => {
   assert.equal(E.personalPosition(s, '2026-12-31').cash, p(1000));
   assert.equal(E.incomePools(s).length, 0);
 });
+
+test('budget is a spending limit: within, over, and savings lines that are ahead are not overspends', () => {
+  const s = newState();
+  expense(s, '2026-12-03', 120, { merchant: 'Tesco', categoryId: 'food_shop', budgetCategoryId: 'food' });
+  expense(s, '2026-12-04', 60, { merchant: 'Three', categoryId: 'phone', budgetCategoryId: 'phone' });
+  add(s, { kind: 'transfer', date: '2026-12-05', fromAccountId: 'acc_current', toAccountId: 'acc_chase', amount: p(450) });
+  const bm = E.budgetMonth(s, M);
+  const r = (id) => bm.rows.find((x) => x.id === id);
+  assert.equal(r('food').budgetStatus, 'within'); assert.equal(r('food').leftToSpend, p(180));
+  assert.equal(r('phone').budgetStatus, 'over'); assert.equal(r('phone').overBudget, true);
+  assert.equal(r('chase').budgetStatus, 'ahead'); assert.equal(r('chase').overBudget, false);
+  assert.deepEqual(bm.overBudget.map((x) => x.id), ['phone']);
+  assert.equal(bm.totals.spent, p(180)); assert.equal(bm.totals.paidIn, p(450));
+  assert.equal(bm.totals.overspend, p(10));
+  assert.equal(bm.totals.spendingBudget + bm.totals.contributionBudget, p(3000));
+});

@@ -40,11 +40,8 @@ def run():
             f.locator('[name=date]').fill('2026-11-28'); f.locator('[name=amount]').fill('1912.40')
             f.locator('[name=payeGross]').fill('2450'); f.locator('[name=payeTax]').fill('280.50'); f.locator('[name=payeNI]').fill('117.60')
             f.locator('button[type=submit]').click()
-            pg.wait_for_selector('text=Fund your budget?')
-            pg.click('[data-go]'); pg.wait_for_selector('.alloc')
-            pg.click('[data-propose]'); pg.wait_for_timeout(200)
-            pg.screenshot(path=f'{SHOTS}/02-allocate.png')
-            pg.click('[data-save]'); pg.wait_for_timeout(300)
+            pg.wait_for_selector('.sheet-wrap', state='detached'); pg.wait_for_timeout(300)
+            assert pg.locator('text=Fund your budget?').count() == 0, 'no funding prompt any more'
 
             # Lime weekly payment with suggested tax set-aside
             pg.click('#fab'); pg.click('.quick >> text=Lime weekly payment')
@@ -54,8 +51,7 @@ def run():
             f.locator('[data-suggest]').click(); pg.wait_for_timeout(200)
             sug = f.locator('[name=taxSetAside]').input_value()
             assert float(sug) > 0, 'tax set-aside suggestion should be positive'
-            f.locator('button[type=submit]').click(); pg.wait_for_selector('text=Fund your budget?')
-            pg.click('text=Later')
+            f.locator('button[type=submit]').click(); pg.wait_for_selector('.sheet-wrap', state='detached'); pg.wait_for_timeout(300)
 
             # Business expense with a receipt image
             pg.goto(BASE + '#/bizexp'); pg.wait_for_selector('h1:has-text("Business Expenses")')
@@ -170,8 +166,9 @@ def run():
             f.locator('[name=from]').select_option('discretionary'); pg.wait_for_timeout(150)
             pg.locator('.sheet form.move').last.locator('button.primary').click(); pg.wait_for_timeout(400)
             food = pg.locator('.brow-item', has_text='Food').first.inner_text()
-            assert 'Over by' not in food and '£0.00 left' in food, food
-            assert 'funded by spending from cash' in food
+            assert 'Over by' not in food and 'All used' in food and 'Spent £410.00 of £410.00' in food, food
+            main = pg.inner_text('main')
+            assert 'Fund budget' not in main and 'funded' not in main.lower(), 'no funding language on the budget'
             disc = pg.locator('.brow-item', has_text='Discretionary').first.inner_text()
             assert '£240.00 left' in disc, disc
             assert '£3,100.00' in pg.inner_text('.hero'), 'monthly total unchanged by the move (Food was raised to £400 earlier)'

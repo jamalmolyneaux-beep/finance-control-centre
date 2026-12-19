@@ -107,8 +107,9 @@ export function runReport(id, f) {
     case 'budget': {
       const months = E.monthsBetween(E.monthOf(f.from), E.monthOf(f.to));
       const rows = [];
-      for (const m of months) for (const r of E.budgetMonth(s, m).rows.filter((x) => !f.category || x.id === f.category)) rows.push([m, r.name, P(r.target), P(r.funded), P(r.surplus), P(r.actual), P(r.remainingToFund), r.status]);
-      return { headers: ['Month', 'Line', 'Target', 'Funded', 'Surplus funding', 'Paid / spent', 'Still to fund', 'Status'], rows };
+      const label = { within: 'Within budget', met: 'Exactly on budget', over: 'Over budget', ahead: 'More than planned', 'n/a': 'Not in budget' };
+      for (const m of months) for (const r of E.budgetMonth(s, m).rows.filter((x) => !f.category || x.id === f.category)) rows.push([m, r.name, P(r.target), P(r.actual), P(r.leftToSpend), label[r.budgetStatus] || r.budgetStatus]);
+      return { headers: ['Month', 'Line', 'Budget', 'Spent / paid in', 'Left (negative = over)', 'Status'], rows };
     }
     case 'spend': return { headers: ['Date', 'Merchant', 'Category', 'Budget line', 'Amount'], rows: L.filter((t) => t.kind === 'expense' && (!f.category || t.budgetCategoryId === f.category)).map((t) => [t.date, t.merchant || '', C().personalCategories.find((c) => c.id === t.categoryId)?.name || '', C().budget.categories.find((c) => c.id === E.linkedCategory(s, t))?.name || 'Not in budget', P(t.amount)]) };
     case 'income': {

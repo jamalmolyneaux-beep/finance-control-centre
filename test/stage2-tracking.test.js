@@ -123,20 +123,19 @@ test('surplus only applies once the budget is fully funded, after earlier fundin
   assert.equal(pr2.lines.filter((l) => l.surplus).reduce((a, l) => a + l.amount, 0), p(200));
 });
 
-test('carry-forward rolls shortfalls into next month only where enabled', () => {
+test('carry-forward rolls unspent budget into next month only where enabled', () => {
   const s = newState('2026-10-01');
   s.config.budget.categories.find((c) => c.id === 'chase').carryForward = true;
-  const pay = paye(s, '2026-10-01', 100, null, 0, 0);
-  allocate(s, '2026-10', pay.id, [['chase', 100]]);
+  transfer(s, '2026-10-05', 'acc_current', 'acc_chase', 100);
   const nov = E.budgetMonth(s, M);
   const chase = nov.rows.find((r) => r.id === 'chase');
-  assert.equal(chase.carried, p(200));
+  assert.equal(chase.carried, p(200), '£300 budget, £100 paid in October');
   assert.equal(chase.target, p(500));
   assert.equal(nov.rows.find((r) => r.id === 'lloyds').carried, 0);
   assert.equal(nov.totals.target, p(3000), 'base total unchanged');
   assert.equal(nov.totals.effectiveTarget, p(3200));
   const oct = E.budgetMonth(s, '2026-10');
-  assert.equal(oct.rows.find((r) => r.id === 'chase').remainingToFund, p(200), 'October keeps its historical shortfall');
+  assert.equal(oct.rows.find((r) => r.id === 'chase').leftToSpend, p(200), 'October keeps its own figures');
 });
 
 test('personal spending stays separate from business expenses (spec test 3)', () => {

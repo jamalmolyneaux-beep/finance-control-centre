@@ -20,8 +20,6 @@ export function demoState(todayStr = E.localToday()) {
     const payDay = `${m}-28`;
     if (payDay <= end && payDay >= open) {
       const pay = add({ kind: 'income', sourceId: 'marston', classification: 'paye', date: payDay, payPeriod: E.monthLabel(m), accountId: 'acc_current', amount: P(1912.4), payeGross: P(2450), payeTax: P(280.5), payeNI: P(117.6), pension: P(122.5), taxSetAside: 0 });
-      const pr = E.proposeAllocation(s, E.addMonths(m, 1) <= E.monthOf(end) ? E.addMonths(m, 1) : m, P(1912.4));
-      add({ kind: 'allocation', date: payDay, month: E.addMonths(m, 1) <= E.monthOf(end) ? E.addMonths(m, 1) : m, sourceId: pay.id, lines: pr.lines });
     }
     for (const d of [3, 10, 17, 24]) {
       const day = `${m}-${String(d).padStart(2, '0')}`;
@@ -30,8 +28,6 @@ export function demoState(todayStr = E.localToday()) {
       const sug = Math.round(amt * 0.26);
       const lime = add({ kind: 'biz_income', businessId: 'van', clientId: 'lime', workType: 'lime_weekly', date: day, weekEnding: E.addDays(day, -4), accountId: 'acc_van', amount: amt, costSetAside: P(235), taxSetAside: sug, releaseToPersonal: true });
       const avail = E.personalAvailable(s, lime);
-      const pr = E.proposeAllocation(s, m, avail);
-      if (pr.lines.length) add({ kind: 'allocation', date: day, month: m, sourceId: lime.id, lines: pr.lines });
       add({ kind: 'transfer', date: E.addDays(day, 1), fromAccountId: 'acc_van', toAccountId: 'acc_current', amount: avail, description: 'Drawings from Van' });
       add({ kind: 'transfer', date: E.addDays(day, 1), fromAccountId: 'acc_van', toAccountId: 'acc_tax', amount: sug, description: 'Tax reserve' });
       add({ kind: 'biz_expense', businessId: 'van', date: day, accountId: 'acc_van', amount: P(55 + (d % 5) * 6.2), supplier: d % 2 ? 'Shell' : 'BP', categoryId: 'fuel', taxTreatment: 'allowable', paymentMethod: 'card' });

@@ -1,7 +1,7 @@
 // App shell: routing, navigation, global search, quick add, data actions and start-up.
 import { app, S, C, E, today, store, runAutoSnapshots, setConfig, replaceConfig, addTxn, setMeta, searchIndex } from './core.js';
 import { esc, $, money, openSheet, closeSheet, closeAllSheets, confirmDialog, promptDialog, toast, download, readForm, field } from './ui.js';
-import { openForm, openAllocation, openMove, FORM_TITLES } from './forms.js';
+import { openForm, openMove, FORM_TITLES } from './forms.js';
 import { openRecord } from './views/record.js';
 import { ui } from './views/common.js';
 import * as V from './views/main-views.js';
@@ -109,9 +109,9 @@ async function afterRender() {
 
 // ---------- quick add & more ----------
 function quickAdd() {
-  const items = [['expense', 'Personal expense', '£'], ['debtpay', 'Debt repayment', '⇢'], ['debtadd', 'Add a debt', '−'], ['lime', 'Lime weekly payment', '🛴'], ['biz_expense', 'Business expense', '🧾'], ['paye', 'Marston pay', '↓'], ['biz_income', 'Other business income', '▤'], ['income', 'Other income', '+'], ['fund', 'Fund budget', '◔'], ['move', 'Move money between budget lines', '⇄'], ['transfer', 'Transfer / saving', '⇄'], ['valuation', 'Portfolio valuation', '⛁'], ['interest', 'Interest', '%'], ['tax_payment', 'Tax payment', '§']];
+  const items = [['expense', 'Personal expense', '£'], ['debtpay', 'Debt repayment', '⇢'], ['debtadd', 'Add a debt', '−'], ['lime', 'Lime weekly payment', '🛴'], ['biz_expense', 'Business expense', '🧾'], ['paye', 'Marston pay', '↓'], ['biz_income', 'Other business income', '▤'], ['income', 'Other income', '+'], ['move', 'Move budget between lines', '⇄'], ['transfer', 'Transfer / saving', '⇄'], ['valuation', 'Portfolio valuation', '⛁'], ['interest', 'Interest', '%'], ['tax_payment', 'Tax payment', '§']];
   const el = openSheet(`<div class="quick">${items.map(([k, l, i]) => `<button data-q="${k}"><i aria-hidden="true">${i}</i>${esc(l)}</button>`).join('')}</div>`, { title: 'Add' });
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; closeSheet(el); if (b.dataset.q === 'fund') openAllocation(); else if (b.dataset.q === 'debtadd') addDebt(); else if (b.dataset.q === 'move') openMove(); else if (b.dataset.q === 'debtpay') debtPay(); else openForm(b.dataset.q); });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; closeSheet(el); if (b.dataset.q === 'debtadd') addDebt(); else if (b.dataset.q === 'move') openMove(); else if (b.dataset.q === 'debtpay') debtPay(); else openForm(b.dataset.q); });
 }
 function moreMenu() {
   const el = openSheet(`<ul class="menu">${C().nav.filter((n) => n.visible).map((n) => `<li><a href="#/${n.id}">${ICONS[n.id] || ICONS.more}${esc(n.label)}<span>›</span></a></li>`).join('')}</ul>`, { title: 'Sections' });
@@ -140,7 +140,6 @@ const ACTIONS = {
   'debt-charge': (b) => { const d = debtAcc(b.dataset.id); openForm('expense', { preset: { accountId: d.id, categoryId: 'debt_interest', budgetCategoryId: '', merchant: d.lender || d.name, description: 'Interest / charge' }, title: `Interest or charge – ${d.name}` }); },
   'debt-balance': (b) => openForm('debt_balance', { preset: { accountId: b.dataset.id, owed: E.debtSummary(S(), today(), { includeArchived: true }).debts.find((x) => x.account.id === b.dataset.id)?.owed } }),
   more: moreMenu,
-  fund: (b) => openAllocation({ sourceId: b.dataset.source || null, month: ui.month }),
   'open-txn': (b) => openRecord(b.dataset.id),
   'open-snap': (b) => openSnapshot(b.dataset.id),
   'search-open': (b) => { rememberSearch(ui.searchQ); openSearchResult(b.dataset.type, b.dataset.id); },

@@ -58,7 +58,7 @@ export function metricDefs(state) {
     ['biz.all.revenue', 'Combined business revenue', 1, 'Businesses'], ['biz.all.expenses', 'Combined business expenses', -1, 'Businesses'], ['biz.all.profit', 'Combined business profit', 1, 'Businesses'],
     ['personal.available', 'Personal money received', 1, 'Personal'], ['paye.net', 'Marston net pay', 1, 'Personal'], ['personal.spending', 'Personal spending', -1, 'Personal'],
     ['savings.contributions', 'Savings contributions (net)', 1, 'Personal'], ['investments.contributions', 'Investment contributions (net)', 1, 'Personal'],
-    ['budget.target', 'Budget target', 0, 'Budget'], ['budget.funded', 'Budget funded', 1, 'Budget'], ['budget.actual', 'Budget paid/spent', -1, 'Budget'],
+    ['budget.target', 'Budget', 0, 'Budget'], ['budget.actual', 'Spent and paid against the budget', -1, 'Budget'],
   ];
   for (const b of state.config.businesses) {
     d.push([`biz.${b.id}.revenue`, `${b.name} revenue`, 1, b.name], [`biz.${b.id}.expenses`, `${b.name} expenses`, -1, b.name], [`biz.${b.id}.profit`, `${b.name} profit`, 1, b.name]);
