@@ -74,7 +74,11 @@ def run():
             f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('42.50'); f.locator('[name=merchant]').fill('Tesco')
             f.locator('[name=categoryId]').select_option('food_shop')
             assert f.locator('[name=budgetCategoryId]').input_value() == 'food'
-            f.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
+            f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000); pg.wait_for_timeout(300)
+            pg.goto(BASE + '#/personal'); pg.wait_for_selector('h1:has-text("Personal Finances")')
+            pg.fill('.picker input', '2026-12'); pg.dispatch_event('.picker input', 'change'); pg.wait_for_timeout(300)
+            assert 'Tesco' in pg.inner_text('main'), 'personal expense saved'
 
             # Transfer to ATM (internal capital)
             pg.click('#fab'); pg.click('.quick >> text=Transfer / saving')
