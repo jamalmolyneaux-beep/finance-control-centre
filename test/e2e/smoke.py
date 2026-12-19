@@ -160,7 +160,7 @@ def run():
             f = pg.locator('.sheet form').last
             f.locator('[name=date]').fill('2027-01-03'); f.locator('[name=amount]').fill('410'); f.locator('[name=merchant]').fill('Costco')
             f.locator('[name=categoryId]').select_option('food_shop'); f.locator('button[type=submit]').click()
-            pg.wait_for_selector('text=Over budget'); assert '£10.00 over budget' in pg.locator('.sheet').last.inner_text()
+            pg.wait_for_selector('.sheet h2:has-text("Over budget")'); assert '£10.00 over budget' in pg.locator('.sheet', has_text='over budget for').last.inner_text()
             pg.click('[data-mv]'); f = pg.locator('.sheet form.move').last
             assert f.locator('[name=to]').input_value() == 'food' and f.locator('[name=amount]').input_value() == '10.00'
             f.locator('[name=from]').select_option('discretionary'); pg.wait_for_timeout(150)
