@@ -6,12 +6,14 @@ from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8080/'
 SHOTS = os.environ.get('SHOTS', '/tmp/shots')
 errors = []
+PAGE = {}
 
 def run():
     with sync_playwright() as p:
         exe = os.environ.get('CHROME'); b = p.chromium.launch(**({'executable_path': exe} if exe else {}), args=['--no-sandbox'])
         ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
         pg = ctx.new_page()
+        PAGE['pg'] = pg
         pg.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
         pg.on('console', lambda m: errors.append(f'console: {m.text}') if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_TUNNEL' not in m.text and 'ERR_NAME' not in m.text else None)
         pg.goto(BASE + '#/overview'); pg.wait_for_selector('text=Enter opening position')
@@ -109,8 +111,10 @@ def run():
         pg.fill('#q', 'Tesco'); pg.wait_for_timeout(600)
         pg.click('[data-act=search-open]'); pg.wait_for_selector('text=Audit trail')
         pg.click('[data-edit]'); f = pg.locator('.sheet form').last
-        f.locator('[name=amount]').fill('44.10'); f.locator('[name=__note]').fill('Receipt total corrected'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
-        pg.fill('#q', 'Tesco'); pg.wait_for_timeout(600); pg.click('[data-act=search-open]'); pg.wait_for_selector('text=Receipt total corrected')
+        f.locator('[name=amount]').fill('44.10'); f.locator('[name=__note]').fill('Receipt total corrected'); f.locator('button[type=submit]').click()
+        pg.wait_for_selector('.sheet-wrap', state='detached'); pg.wait_for_timeout(300)
+        pg.fill('#q', ''); pg.fill('#q', 'Tesco'); pg.wait_for_selector('[data-act=search-open]'); pg.wait_for_timeout(600)
+        pg.locator('[data-act=search-open]').first.click(); pg.wait_for_selector('text=Receipt total corrected')
         pg.click('[data-close]')
 
         # Debts: add, repay, interest, statement update, edit, delete
@@ -211,7 +215,19 @@ def run():
         pg.screenshot(path=f'{SHOTS}/07-desktop.png')
         b.close()
 
-run()
+try:
+    run()
+except Exception:
+    pg = PAGE.get('pg')
+    if pg:
+        try:
+            pg.screenshot(path=f'{SHOTS}/FAILURE.png', full_page=True)
+            print('--- main at failure ---\n' + pg.inner_text('main')[:1500])
+            print('--- open sheets ---\n' + '\n'.join(pg.locator('.sheet').all_inner_texts())[:1500])
+        except Exception as e:
+            print('could not capture failure state', e)
+    print('\n'.join(errors))
+    raise
 if errors:
     print('\n'.join(errors)); sys.exit(1)
 print('E2E OK')

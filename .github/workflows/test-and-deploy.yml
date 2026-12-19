@@ -34,7 +34,14 @@ jobs:
         run: |
           python -m http.server 8080 &
           sleep 2
-          SHOTS=$RUNNER_TEMP python test/e2e/smoke.py http://localhost:8080/
+          mkdir -p $RUNNER_TEMP/shots
+          SHOTS=$RUNNER_TEMP/shots python test/e2e/smoke.py http://localhost:8080/
+      - name: Keep screenshots if the browser test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/shots
 
   deploy:
     # Only deploys when the tests pass on main.
