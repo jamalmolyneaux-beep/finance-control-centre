@@ -110,7 +110,7 @@ const DEFS = {
   valuation: () => [
     { name: 'accountId', label: 'Account', type: 'select', options: accOpts((a) => a.type === 'investment' || a.type === 'trading'), required: true },
     { name: 'date', label: 'Valuation date', type: 'date', required: true },
-    { name: 'amount', label: 'Current value', type: 'money', required: true, hint: 'Gains and losses are worked out from this. They are never counted as income.' },
+    { name: 'amount', label: 'Current value', type: 'money', required: true, hint: 'The total value shown in your app (e.g. Trading 212) on that date. Your gain or loss is worked out from this and what you deposited, and is never counted as income.' },
     { name: 'notes', label: 'Notes / asset breakdown', type: 'textarea' },
   ],
   debt_balance: () => [
@@ -120,9 +120,9 @@ const DEFS = {
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   interest: () => [
-    { name: 'accountId', label: 'Account', type: 'select', options: accOpts((a) => a.owner === 'personal' && ['savings', 'current'].includes(a.type)), required: true },
+    { name: 'accountId', label: 'Account', type: 'select', options: accOpts((a) => a.owner === 'personal' && ['savings', 'current', 'investment'].includes(a.type)), required: true },
     { name: 'date', label: 'Date paid', type: 'date', required: true },
-    { name: 'amount', label: 'Interest received', type: 'money', required: true },
+    { name: 'amount', label: 'Interest or dividend received', type: 'money', required: true, hint: 'Counts as gain on an investment account, not as a deposit.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   tax_payment: () => [

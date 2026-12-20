@@ -111,7 +111,7 @@ test('saved settings from the first version gain the Debts section without losin
   old.personalCategories = old.personalCategories.filter((c) => c.id !== 'debt_interest');
   old.budget.categories[0].name = 'My renamed travel';
   const m = E.migrateConfig(old);
-  assert.equal(m.version, 2);
+  assert.equal(m.version, 3);
   assert.equal(m.nav[m.nav.findIndex((n) => n.id === 'personal') + 1].id, 'debts');
   assert.ok(m.personalCategories.some((c) => c.id === 'debt_interest'));
   assert.equal(m.budget.categories[0].name, 'My renamed travel');

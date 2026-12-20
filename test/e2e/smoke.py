@@ -192,8 +192,36 @@ def run():
             assert 'Includes £400.00 from extra income' in t212 and 'of £1,045.00' in t212, t212
             pg.screenshot(path=f'{SHOTS}/10-extra-income.png', full_page=True)
 
+            # One list of every transaction, filterable, tap to open
+            pg.goto(BASE + '#/transactions'); pg.wait_for_selector('h1:has-text("Transactions")')
+            pg.click('[data-name=txPeriod][data-v=all]'); pg.wait_for_timeout(300)
+            main = pg.inner_text('main')
+            assert 'Tesco' in main and 'Shell' in main and 'Marston Holdings pay' in main and 'Money in' in main, 'all kinds listed'
+            assert pg.locator('nav.bottom >> text=Transactions').count() == 1, 'pinned in the bottom bar'
+            pg.fill('.tx-q', 'tesco'); pg.wait_for_timeout(700)
+            assert pg.locator('ul.txns li').count() == 1 and pg.evaluate('document.activeElement.className') == 'tx-q', 'filters as you type, keeps focus'
+            pg.locator('ul.txns li button').first.click(); pg.wait_for_selector('text=Audit trail'); pg.locator('.sheet [data-close]').last.click()
+            pg.fill('.tx-q', ''); pg.wait_for_timeout(700)
+            pg.click('[data-act=tx-type][data-v=out]'); pg.wait_for_timeout(300)
+            assert 'Marston Holdings pay' not in pg.inner_text('main') and 'Tesco' in pg.inner_text('main'), 'money out only'
+            pg.screenshot(path=f'{SHOTS}/11-transactions.png', full_page=True)
+            pg.click('[data-act=tx-type][data-v=all]'); pg.wait_for_timeout(200)
+
+            # Trading 212: deposits kept separate from net gain/loss (opening value £4,100.50 from setup)
+            pg.goto(BASE + '#/savings'); pg.wait_for_selector('section.inv')
+            card = pg.locator('section.inv', has_text='Trading 212').first
+            card.locator('[data-act=inv-deposit]').click(); f = pg.locator('.sheet form').last
+            f.locator('[name=date]').fill('2026-12-02'); f.locator('[name=amount]').fill('645'); f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.locator('section.inv', has_text='Trading 212').first.locator('[data-act=inv-value]').click(); f = pg.locator('.sheet form').last
+            f.locator('[name=date]').fill('2026-12-15'); f.locator('[name=amount]').fill('4900'); f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000); pg.wait_for_timeout(300)
+            inv = pg.locator('section.inv', has_text='Trading 212').first.inner_text()
+            assert 'Deposited\n£4,745.50' in inv and 'Current value\n£4,900.00' in inv and 'Net gain\n+£154.50' in inv, inv
+            pg.locator('section.inv', has_text='Trading 212').first.screenshot(path=f'{SHOTS}/12-t212.png')
+
             # Visit every section
-            for v in ['overview', 'budget', 'personal', 'debts', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
+            for v in ['overview', 'transactions', 'budget', 'personal', 'debts', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
                 pg.goto(BASE + '#/' + v); pg.wait_for_timeout(250)
                 assert 'Something went wrong' not in pg.inner_text('main'), v
             pg.goto(BASE + '#/tax'); pg.wait_for_timeout(200)

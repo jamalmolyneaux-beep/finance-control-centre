@@ -9,3 +9,5 @@ export * from './debts.js';
 export * from './snapshots.js';
 export * from './search.js';
 export * from './exporter.js';
+export * from './transactions.js';
+export * from './investments.js';

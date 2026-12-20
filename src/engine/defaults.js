@@ -83,13 +83,14 @@ const cat = (id, name, groupId, kind, tier, amount, extra = {}) => ({
 
 export function defaultConfig() {
   return {
-    version: 2,
+    version: 3,
     nav: [
       { id: 'overview', label: 'Overview', visible: true, pinned: true },
+      { id: 'transactions', label: 'Transactions', visible: true, pinned: true },
       { id: 'budget', label: 'Personal Budget', visible: true, pinned: true },
       { id: 'personal', label: 'Personal Finances', visible: true, pinned: false },
       { id: 'debts', label: 'Debts', visible: true, pinned: false },
-      { id: 'income', label: 'Income', visible: true, pinned: true },
+      { id: 'income', label: 'Income', visible: true, pinned: false },
       { id: 'businesses', label: 'Businesses', visible: true, pinned: true },
       { id: 'bizexp', label: 'Business Expenses', visible: true, pinned: false },
       { id: 'tax', label: 'Tax', visible: true, pinned: false },
@@ -100,6 +101,7 @@ export function defaultConfig() {
     ],
     widgets: [
       { id: 'budget', label: 'Monthly budget', visible: true },
+      { id: 'recent', label: 'Recent transactions', visible: true },
       { id: 'personal', label: 'Personal position', visible: true },
       { id: 'businesses', label: 'Businesses', visible: true },
       { id: 'tax', label: 'Provisional tax', visible: true },
@@ -245,6 +247,23 @@ export function migrateConfig(stored) {
       out.personalCategories.splice(i >= 0 ? i : out.personalCategories.length, 0, { id: 'debt_interest', name: 'Debt interest and charges', budgetCategoryId: null, archived: false });
     }
     out.version = 2;
+  }
+  if ((out.version || 1) < 3) {
+    // v3: Transactions list, pinned to the bottom bar (Income moves to More if the bar is full)
+    if (!out.nav.some((n) => n.id === 'transactions')) {
+      const i = out.nav.findIndex((n) => n.id === 'overview');
+      out.nav.splice(i >= 0 ? i + 1 : 0, 0, { id: 'transactions', label: 'Transactions', visible: true, pinned: true });
+      const pinned = out.nav.filter((n) => n.pinned && n.visible);
+      if (pinned.length > 4) {
+        const drop = out.nav.find((n) => n.id === 'income' && n.pinned) || pinned.filter((n) => !['overview', 'transactions', 'budget'].includes(n.id)).at(-1);
+        if (drop) drop.pinned = false;
+      }
+    }
+    if (!out.widgets.some((w) => w.id === 'recent')) {
+      const i = out.widgets.findIndex((w) => w.id === 'budget');
+      out.widgets.splice(i >= 0 ? i + 1 : 0, 0, { id: 'recent', label: 'Recent transactions', visible: true });
+    }
+    out.version = 3;
   }
   return out;
 }

@@ -11,6 +11,7 @@ import { settings, editorAction } from './views/settings.js';
 import { setup, saveSetup } from './views/setup.js';
 import { searchView, openSearchResult, rememberSearch } from './views/search.js';
 import { debts, addDebt, editDebt } from './views/debts.js';
+import { transactions, txActions } from './views/transactions.js';
 import { demoState } from './demo.js';
 
 const REAL_DB = 'fcc-real', DEMO_DB = 'fcc-demo';
@@ -20,6 +21,7 @@ app.openOpening = () => { location.hash = '#/setup'; };
 
 const SVG = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICONS = {
+  transactions: SVG('<path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/>'),
   overview: SVG('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
   budget: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/>'),
   personal: SVG('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>'),
@@ -34,7 +36,7 @@ const ICONS = {
   settings: SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   more: SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
 };
-const SHORT = { overview: 'Overview', budget: 'Budget', personal: 'Personal', debts: 'Debts', income: 'Income', businesses: 'Business', bizexp: 'Expenses', tax: 'Tax', savings: 'Savings', atm: 'ATM', reports: 'Reports', settings: 'Settings' };
+const SHORT = { transactions: 'Transactions', overview: 'Overview', budget: 'Budget', personal: 'Personal', debts: 'Debts', income: 'Income', businesses: 'Business', bizexp: 'Expenses', tax: 'Tax', savings: 'Savings', atm: 'ATM', reports: 'Reports', settings: 'Settings' };
 const DEFAULT_LABELS = Object.fromEntries(E.defaultConfig().nav.map((n) => [n.id, n.label]));
 const shortLabel = (n) => (n.label === DEFAULT_LABELS[n.id] && SHORT[n.id]) || (n.label.length > 10 ? n.label.split(' ')[0] : n.label);
 
@@ -48,6 +50,7 @@ function renderView({ view, param }) {
   if (!S().meta.setupComplete && !S().txns.length && view === 'overview') return V.overview();
   switch (view) {
     case 'overview': return V.overview();
+    case 'transactions': return transactions();
     case 'budget': return V.budget();
     case 'personal': return V.personal();
     case 'debts': return debts();
@@ -132,6 +135,11 @@ const ACTIONS = {
   go: (b) => { if (b.dataset.filter) ui.bizexpFilter = b.dataset.filter; if (b.dataset.tab) ui.reportsTab = b.dataset.tab; closeAllSheets(); location.hash = '#/' + b.dataset.to; },
   new: (b) => openForm(b.dataset.type, { preset: b.dataset.preset ? JSON.parse(b.dataset.preset) : null }),
   quick: quickAdd,
+  'inv-value': (b) => openForm('valuation', { preset: { accountId: b.dataset.id }, title: 'Update investment value' }),
+  'inv-deposit': (b) => openForm('transfer', { preset: { fromAccountId: curAcc(), toAccountId: b.dataset.id, budgetCategoryId: 'auto' }, title: 'Deposit' }),
+  'inv-withdraw': (b) => openForm('transfer', { preset: { fromAccountId: b.dataset.id, toAccountId: curAcc(), budgetCategoryId: null }, title: 'Withdraw' }),
+  'inv-dividend': (b) => openForm('interest', { preset: { accountId: b.dataset.id }, title: 'Dividend or interest' }),
+  ...Object.fromEntries(Object.entries(txActions).map(([k, fn]) => [k, (b) => { fn(b); render(); }])),
   move: (b) => openMove({ from: b.dataset.from || null, to: b.dataset.to || null, amount: b.dataset.amount ? +b.dataset.amount : null, month: ui.month }),
   'debt-add': () => addDebt(),
   'debt-edit': (b) => editDebt(b.dataset.id),
@@ -177,6 +185,8 @@ const CHANGE = {
   'cmp-range': (el) => { ui.cmpRange = el.value; render(); },
   'cmp-changed': (el) => { ui.cmpChanged = el.checked; render(); },
   restore: (el) => restore(el.files[0]),
+  'tx-account': (el) => { ui.tx.accountId = el.value; ui.tx.limit = 150; render(); },
+  'tx-reversed': (el) => { ui.tx.reversed = el.checked; render(); },
 };
 const FORMS = {
   setup: (f) => saveSetup(f),
@@ -208,6 +218,17 @@ document.addEventListener('submit', (e) => {
   else if (f && LIVE_FORMS[f.dataset.form]) e.preventDefault();
 });
 window.addEventListener('hashchange', () => { closeAllSheets(); render(); });
+// Live filter box on Transactions: re-render as you type, keeping the cursor in the box.
+let txTimer;
+document.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-act-input="tx-q"]');
+  if (!el) return;
+  clearTimeout(txTimer);
+  txTimer = setTimeout(() => {
+    ui.tx.q = el.value; ui.tx.limit = 150; render();
+    const n = $('.tx-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  }, 250);
+});
 
 // Global search box (in the header, available everywhere)
 let sTimer;

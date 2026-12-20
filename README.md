@@ -4,7 +4,7 @@ A mobile-first web app (installable PWA) for personal finances, the monthly budg
 
 - **No build step and no server.** It's plain HTML, CSS and ES modules, so it runs on GitHub Pages as it is.
 - **Your data stays on your device.** It's saved automatically in the browser's IndexedDB, including receipt photos and PDFs. Nothing is sent anywhere. Use **Settings → Your data → Full backup** regularly.
-- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 72 unit tests cover it. The interface only reads from it.
+- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 85 unit tests cover it. The interface only reads from it.
 
 ## Put it on GitHub Pages
 
@@ -38,6 +38,8 @@ src/engine/                calculation logic – no UI, fully unit-tested
   business.js              per-business P&L, weekly/monthly series, ATM ledger, high-water mark
   tax.js                   combined Income Tax, Class 4/Class 2, PAYE credit, forecast, reserve
   savings.js               savings accounts, emergency fund, £5,000 threshold proposal
+  investments.js           investment deposits vs value vs net gain/loss, per period
+  transactions.js          one list of all records: money in/out rule, filters, totals
   debts.js                 debts owed, repayments, interest, payoff estimates, missed-payment flags
   snapshots.js             period/position figures, snapshots, restatements, comparisons
   search.js                global search index (records, evidence, structure, snapshots, reports)
@@ -56,6 +58,8 @@ sw.js, manifest.webmanifest  offline/PWA support
 - **Move budget** lowers one line and raises another for one month only, so the monthly total and future months stay the same. It's a record you can edit or reverse.
 - **Target changes are dated.** A new target applies from a chosen month, so past months, and snapshots, keep their original targets. Removing a category archives it from a month and keeps its history.
 - **Debts** (credit cards, loans, overdrafts, BNPL, car finance, money owed to family) are personal accounts with a negative balance. You add a debt with what you owe on a date. A repayment is a transfer, so it isn't spending. Card purchases count as spending once, when made. Interest and charges are spending in "Debt interest and charges". "Update balance" sets the amount owed from a statement. Payoff dates and interest are estimates from the APR and monthly payment. A debt with records is archived rather than deleted, so its history is kept.
+- **Transactions** lists every record newest first, grouped by day, with money in (green), money out (red) and neutral moves (transfers, opening balances, budget moves) that aren't counted either way. Filter by period, type, account or text, with in/out/net totals and a CSV export.
+- **Investments (Trading 212)** keep *deposited* (starting value + deposits − withdrawals) separate from *value* (your latest valuation) and *net gain/loss* (value − deposited). Dividends paid into the account count as gain. Gain is shown since start, for this month, for this tax year and per valuation, plus all-time if you enter what you'd deposited before the start date. Gains are never income.
 - **Opening balances are checkpoints.** A record dated before an account's opening balance still counts for spending, the budget, profit and tax, but doesn't change that account's balance, because the opening figure already includes it.
 - **Transfers** between your own accounts are never income or spending. A transfer to a savings, Trading 212 or ATM account counts against its linked budget line.
 - **ATM.** The £400 a month is a transfer to an ATM account: it counts against the budget's internal-capital line and the internal capital ledger, never as personal spending or an ATM expense. ATM costs paid from a personal account count as capital introduced.

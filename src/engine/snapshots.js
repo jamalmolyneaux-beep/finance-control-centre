@@ -1,9 +1,10 @@
 // Period figures, point-in-time positions, frozen snapshots, restatements and comparisons.
-import { sum, monthOf, monthEnd, addMonths, quarterOf, quarterRange, taxYearOf, taxYearRange, uid, monthsBetween } from './util.js';
+import { sum, monthOf, monthEnd, addMonths, addDays, quarterOf, quarterRange, taxYearOf, taxYearRange, uid, monthsBetween } from './util.js';
 import { live, effDate, personalPosition, personalAvailable, getAccount } from './ledger.js';
 import { businessPL, atmLedger } from './business.js';
 import { budgetMonth, personalSpending } from './budget.js';
 import { taxPosition } from './tax.js';
+import { investmentsTotal, gainBetween } from './investments.js';
 
 export function periodFigures(state, from, to) {
   const out = {};
@@ -23,6 +24,7 @@ export function periodFigures(state, from, to) {
     - sum(L.filter((t) => t.kind === 'transfer' && typeOf(t.fromAccountId) === type && typeOf(t.toAccountId) !== type), (t) => t.amount);
   out['savings.contributions'] = into('savings');
   out['investments.contributions'] = into('investment');
+  out['investments.gain'] = sum(state.config.accounts.filter((a) => a.owner === 'personal' && a.type === 'investment'), (a) => gainBetween(state, a.id, addDays(from, -1), to));
   if (from.slice(8) === '01' && to === monthEnd(monthOf(from))) {
     const bm = budgetMonth(state, monthOf(from));
     out['budget.target'] = bm.totals.effectiveTarget; out['budget.funded'] = bm.totals.funded; out['budget.actual'] = bm.totals.actual;
@@ -35,7 +37,7 @@ export function positionFigures(state, asOf) {
   const p = personalPosition(state, asOf, taxYearRange(ty)[0]);
   const out = {
     'pos.cash': p.cash, 'pos.savings': p.savings, 'pos.emergency': p.emergency, 'pos.investments': p.investments,
-    'pos.taxReserve': p.taxReserve, 'pos.debts': p.debts, 'pos.netWorth': p.netWorth,
+    'pos.investGain': investmentsTotal(state, asOf).gain, 'pos.taxReserve': p.taxReserve, 'pos.debts': p.debts, 'pos.netWorth': p.netWorth,
   };
   for (const [id, v] of Object.entries(p.business)) out[`pos.biz.${id}`] = v;
   out['pos.combined'] = p.netWorth + p.businessTotal;
@@ -51,13 +53,13 @@ export function positionFigures(state, asOf) {
 export function metricDefs(state) {
   const d = [
     ['pos.netWorth', 'Personal net worth', 1, 'Position'], ['pos.cash', 'Personal cash', 1, 'Position'], ['pos.savings', 'Cash savings', 1, 'Position'],
-    ['pos.emergency', 'Emergency savings', 1, 'Position'], ['pos.investments', 'Personal investments', 1, 'Position'], ['pos.taxReserve', 'Tax reserve held', 1, 'Position'],
+    ['pos.emergency', 'Emergency savings', 1, 'Position'], ['pos.investments', 'Personal investments (value)', 1, 'Position'], ['pos.investGain', 'Investment gain/loss since start', 1, 'Position'], ['pos.taxReserve', 'Tax reserve held', 1, 'Position'],
     ['pos.debts', 'Personal debts (owed, as a negative)', 1, 'Position'], ['pos.combined', 'Combined personal + business (management)', 1, 'Position'],
     ['atm.capital', 'ATM available trading capital', 1, 'ATM'], ['atm.internal', 'ATM internal capital balance', 0, 'ATM'],
     ['tax.forecast', 'Forecast self-assessment bill', 0, 'Tax'], ['tax.reserveNeeded', 'Additional reserve needed', -1, 'Tax'],
     ['biz.all.revenue', 'Combined business revenue', 1, 'Businesses'], ['biz.all.expenses', 'Combined business expenses', -1, 'Businesses'], ['biz.all.profit', 'Combined business profit', 1, 'Businesses'],
     ['personal.available', 'Personal money received', 1, 'Personal'], ['paye.net', 'Marston net pay', 1, 'Personal'], ['personal.spending', 'Personal spending', -1, 'Personal'],
-    ['savings.contributions', 'Savings contributions (net)', 1, 'Personal'], ['investments.contributions', 'Investment contributions (net)', 1, 'Personal'],
+    ['savings.contributions', 'Savings contributions (net)', 1, 'Personal'], ['investments.contributions', 'Investment deposits (net)', 1, 'Personal'], ['investments.gain', 'Investment gain/loss in period', 1, 'Personal'],
     ['budget.target', 'Budget', 0, 'Budget'], ['budget.actual', 'Spent and paid against the budget', -1, 'Budget'],
   ];
   for (const b of state.config.businesses) {

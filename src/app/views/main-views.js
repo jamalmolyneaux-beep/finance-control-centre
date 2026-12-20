@@ -3,6 +3,7 @@ import { app, S, C, E, today, memo } from '../core.js';
 import { esc, money, date, stat, progress, empty, signCls, verdictBadge, barChart } from '../ui.js';
 import { ui, monthPicker, seg, card, periodRange, pageHead, addBtn, forecastTag, estTag } from './common.js';
 import { txnList } from './record.js';
+import { recentWidget } from './transactions.js';
 
 const live = () => E.live(S());
 const tyNow = () => E.taxYearOf(today());
@@ -48,6 +49,8 @@ export function overview() {
     ${bm.overBudget.length ? `<p class="note warn">Over budget: ${bm.overBudget.map((r) => `${esc(r.name)} by ${money(r.actual - r.target)}`).join(', ')}</p>` : ''}
     ${bm.totals.extraBudget ? `<p class="note">Income is ${money(bm.totals.extraIncome)} above your budget this month, so ${money(bm.totals.extraBudget)} has been added to your budget lines.</p>` : ''}`, { act: '<button class="btn sm" data-act="go" data-to="budget">Open</button>' });
 
+  W.recent = card('Recent transactions', recentWidget(), { act: '<button class="btn sm" data-act="go" data-to="transactions">See all</button>' });
+
   const employment = card('Employment – Marston', `<div class="stats">${stat('Net pay received', money(payeNet), { sub: esc(plabel) })}${stat('Gross taxable pay', money(payeGross))}${stat('PAYE tax deducted', money(payeTax))}</div>`);
   const biz = bizCards.map(({ b, pl }) => card(b.name, `<div class="stats">${stat('Revenue', money(pl.revenue))}${stat('Expenses', money(pl.expenses))}${stat('Profit', money(pl.profit), { cls: signCls(pl.profit) })}
     ${b.id === atmId ? stat('Internal capital balance', money(atm.internalBalance), { sub: 'Management tracking only' }) : ''}</div>`, { act: `<button class="btn sm" data-act="go" data-to="${b.id === atmId ? 'atm' : 'biz/' + esc(b.id)}">Open</button>`, sub: esc(plabel) })).join('');
@@ -64,7 +67,7 @@ export function overview() {
 
   W.savings = card('Savings & investments', `<div class="stats">
     ${stat('Cash savings', money(pos.savings))}${stat('Emergency fund', `${ef.pct}%`, { sub: `${money(ef.current)} of ${money(ef.target)}` })}
-    ${stat('Personal portfolio', money(pos.investments))}${stat('Personal net worth', money(pos.netWorth), { cls: 'key', sub: 'Personal accounts less debts. Excludes business cash and ATM capital.' })}</div>`, { act: '<button class="btn sm" data-act="go" data-to="savings">Open</button>' });
+    ${(() => { const iv = E.investmentsTotal(S(), t); return stat('Investments', money(iv.value), { sub: `Deposited ${money(iv.invested)} · ${iv.gain >= 0 ? 'gain' : 'loss'} <span class="${signCls(iv.gain)}">${money(iv.gain, { sign: true })}</span>` }); })()}${stat('Personal net worth', money(pos.netWorth), { cls: 'key', sub: 'Personal accounts less debts. Excludes business cash and ATM capital.' })}</div>`, { act: '<button class="btn sm" data-act="go" data-to="savings">Open</button>' });
 
   const cmp = memo('cmp-mtd:' + t, () => { const r = E.comparisonRanges(t).find((x) => x.id === 'mtd'); return E.compareRanges(S(), r.cur, r.prev); });
   const keyRows = cmp.filter((r) => ['biz.all.revenue', 'biz.all.profit', 'personal.spending', 'savings.contributions', 'investments.contributions', 'pos.netWorth'].includes(r.key));
@@ -214,6 +217,29 @@ export function income() {
 }
 
 // ---------------- Savings & Investments ----------------
+function investmentCard(x, monthlyTarget) {
+  const a = x.account, id = esc(a.id);
+  const g = (v) => `<b class="${signCls(v)}">${money(v, { sign: true })}</b>`;
+  return `<section class="card inv"><header><h2>${esc(a.name)}</h2>${x.lastValuation ? `<span class="muted small">Value as at ${date(x.lastValuation.date)}</span>` : ''}</header>
+    <div class="inv-3">
+      <div><span>Deposited</span><b>${money(x.invested)}</b><small>Money you've put in${x.starting ? ', including the starting value' : ''}</small></div>
+      <div><span>Current value</span><b>${money(x.value)}</b><small>${x.valueIsEstimate ? 'Estimate: deposits since the last valuation added' : x.lastValuation ? 'From your latest valuation' : 'Add a valuation'}</small></div>
+      <div class="${x.gain >= 0 ? 'gainbox' : 'lossbox'}"><span>Net ${x.gain >= 0 ? 'gain' : 'loss'}</span>${g(x.gain)}<small>${x.gainPct != null ? `${x.gainPct > 0 ? '+' : ''}${x.gainPct}% on what you've put in` : ''}</small></div>
+    </div>
+    <div class="inv-bar" aria-hidden="true"><i style="width:${x.value > 0 ? Math.min(100, (Math.min(x.invested, x.value) / Math.max(x.value, x.invested)) * 100).toFixed(1) : 0}%"></i><i class="${x.gain >= 0 ? 'g' : 'l'}" style="width:${Math.max(x.value, x.invested) > 0 ? ((Math.abs(x.gain) / Math.max(x.value, x.invested)) * 100).toFixed(1) : 0}%"></i></div>
+    <dl class="kv compact">
+      ${x.starting ? `<dt>Starting value (${date(x.startDate)})</dt><dd>${money(x.starting)}</dd>` : ''}
+      <dt>Deposits</dt><dd>${money(x.deposits)}</dd><dt>Withdrawals</dt><dd>${money(x.withdrawals)}</dd>
+      ${x.dividends ? `<dt>Dividends / interest received</dt><dd>${money(x.dividends)}</dd>` : ''}
+      <dt>Gain/loss this month</dt><dd>${g(x.gainThisMonth)}</dd><dt>Gain/loss this tax year</dt><dd>${g(x.gainThisTaxYear)}</dd>
+      ${x.lifetimeGain != null ? `<dt>All-time deposited</dt><dd>${money(x.lifetimeDeposited)}</dd><dt>All-time gain/loss</dt><dd>${g(x.lifetimeGain)}${x.lifetimeGainPct != null ? ` (${x.lifetimeGainPct > 0 ? '+' : ''}${x.lifetimeGainPct}%)` : ''}</dd>` : ''}
+      ${monthlyTarget != null ? `<dt>Monthly deposit budget</dt><dd>${money(monthlyTarget)}</dd>` : ''}
+    </dl>
+    <div class="row-btns left wrap"><button class="btn sm primary" data-act="inv-value" data-id="${id}">Update value</button><button class="btn sm" data-act="inv-deposit" data-id="${id}">Deposit</button><button class="btn sm" data-act="inv-withdraw" data-id="${id}">Withdraw</button><button class="btn sm" data-act="inv-dividend" data-id="${id}">Dividend</button></div>
+    ${x.history.length ? `<details><summary>Value history (${x.history.length})</summary><div class="scroll"><table class="mini"><thead><tr><th>Date</th><th class="num">Value</th><th class="num">Deposited since previous</th><th class="num">Gain/loss</th></tr></thead><tbody>${x.history.slice().reverse().map((h) => `<tr><td>${date(h.date)}</td><td class="num">${money(h.value)}</td><td class="num">${money(h.deposited)}</td><td class="num ${signCls(h.gain)}">${money(h.gain, { sign: true })}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    <p class="muted small">Deposits are money you move in; they count against your budget line. Gains and losses come from changes in value and are never counted as income.${x.lifetimeGain == null && x.starting ? ' To see an all-time gain, add what you had deposited before the start date in Settings → Accounts.' : ''}</p></section>`;
+}
+
 export function savings() {
   const t = today();
   const rows = E.savingsSummary(S(), t);
@@ -246,6 +272,6 @@ export function savings() {
       ${stat('Estimated completion', ef.completion ? date(ef.completion) : 'Not enough recent saving', { tag: 'Estimate' })}</div>
       <p class="muted small">Counts: ${C().accounts.filter((a) => ef.accounts.includes(a.id)).map((a) => esc(a.name)).join(', ') || 'no accounts selected'}.</p>`, { act: '<button class="btn sm" data-act="go" data-to="settings/accounts">Choose accounts</button>' }) +
     card('Cash savings', `<ul class="blist">${sav.map(acct).join('') || empty('No savings accounts.')}</ul>`) +
-    card('Personal investment portfolio', `<ul class="blist">${inv.map(acct).join('') || empty('No investment accounts.')}</ul><p class="muted small">Tracked separately from ATM. Valuation increases are gains, never income.</p>`) +
+    (inv.length ? inv.map((r) => investmentCard(E.investmentSummary(S(), r.account.id, t), r.monthlyTarget)).join('') : card('Investments', empty('No investment accounts.'))) +
     card('Recent savings and investment activity', txnList(live().filter((x) => (x.kind === 'transfer' && rows.some((r) => r.account.id === x.toAccountId || r.account.id === x.fromAccountId)) || x.kind === 'valuation' || x.kind === 'interest'), { limit: 30 }));
 }

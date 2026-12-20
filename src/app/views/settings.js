@@ -87,6 +87,7 @@ const accFields = () => [
   { name: 'owner', label: 'Belongs to', type: 'select', options: [['personal', 'Personal'], ...C().businesses.map((b) => [b.id, b.name])], hint: 'Business money is never counted as personal money.' },
   { name: 'rate', label: 'Interest rate %', type: 'pct' }, { name: 'limit', label: 'Balance limit', type: 'money' },
   { name: 'emergency', label: 'Counts towards emergency fund', type: 'checkbox' },
+  { name: 'depositedBefore', label: 'Investments only: total you had deposited before the starting balance', type: 'money', hint: 'Optional. Lets the app show an all-time gain/loss as well as the gain since you started using it.' },
   { name: 'notes', label: 'Notes', type: 'textarea' }, { name: 'archived', label: 'Archived (hidden from forms, history kept)', type: 'checkbox' },
 ];
 

@@ -19,10 +19,12 @@ export function txnRow(t) {
   if (t.kind === 'allocation') badges.push('<span class="badge grey">Old budget funding record (no longer used)</span>');
   if (t.kind === 'budget_move') badges.push('<span class="badge grey">Budget moved, not spending</span>');
   if (t.kind.startsWith('opening')) badges.push('<span class="badge grey">Opening position</span>');
-  const cls = t.voided ? 'muted' : OUT.has(t.kind) ? 'neg' : (t.kind === 'income' || t.kind === 'biz_income' || t.kind === 'interest') ? (amt < 0 ? 'neg' : 'pos') : '';
+  const dir = E.txnDirection(t);
+  const cls = t.voided ? 'muted' : dir === 'in' ? 'pos' : dir === 'out' ? 'neg' : 'neutral';
+  const shownAmt = amt == null ? '' : (dir === 'in' ? '+' : dir === 'out' ? '−' : '') + money(Math.abs(amt));
   return `<li><button class="txn${t.voided ? ' void' : ''}" data-act="open-txn" data-id="${esc(t.id)}">
     <span class="t-main"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small>${badges.length ? `<span class="badges">${badges.join('')}</span>` : ''}</span>
-    <span class="t-side"><b class="${cls}">${amt != null ? (OUT.has(t.kind) ? '−' : '') + money(Math.abs(amt) === amt ? amt : amt) : ''}</b><small>${date(E.effDate(t) || t.date)}</small></span></button></li>`;
+    <span class="t-side"><b class="${cls}">${shownAmt}</b><small>${date(E.effDate(t) || t.date)}</small></span></button></li>`;
 }
 
 export function txnList(txns, { emptyMsg = 'Nothing recorded yet.', limit = 200 } = {}) {
