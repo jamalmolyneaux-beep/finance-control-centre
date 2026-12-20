@@ -8,6 +8,20 @@ SHOTS = os.environ.get('SHOTS', '/tmp/shots')
 errors = []
 PAGE = {}
 
+def write_pdf(path, text):
+    """A minimal one-page PDF, written by hand so the test needs no extra libraries."""
+    content = f'BT /F1 24 Tf 60 760 Td ({text}) Tj ET'.encode()
+    objs = [b'<</Type/Catalog/Pages 2 0 R>>', b'<</Type/Pages/Kids[3 0 R]/Count 1>>',
+            b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
+            b'<</Length ' + str(len(content)).encode() + b'>>stream\n' + content + b'\nendstream', b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+    out = bytearray(b'%PDF-1.4\n'); offsets = []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out)); out += f'{i} 0 obj'.encode() + o + b'endobj\n'
+    x = len(out)
+    out += f'xref\n0 {len(objs) + 1}\n0000000000 65535 f \n'.encode() + b''.join(f'{o:010d} 00000 n \n'.encode() for o in offsets)
+    out += f'trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF\n'.encode()
+    open(path, 'wb').write(out)
+
 def run():
     with sync_playwright() as p:
         exe = os.environ.get('CHROME'); b = p.chromium.launch(**({'executable_path': exe} if exe else {}), args=['--no-sandbox'])
@@ -73,8 +87,7 @@ def run():
             pg.screenshot(path=f'{SHOTS}/13-viewer.png')
             pg.click('.viewer [data-x]'); pg.wait_for_selector('.viewer', state='detached')
             pdf = os.path.join(SHOTS, 'invoice.pdf')
-            from PIL import Image, ImageDraw
-            im = Image.new('RGB', (595, 842), 'white'); ImageDraw.Draw(im).text((60, 60), 'INVOICE  Van insurance  £820.00', fill='black'); im.save(pdf)
+            write_pdf(pdf, 'INVOICE  Van insurance  820.00')
             pg.locator('.sheet [data-addfile]').set_input_files(pdf)
             pg.wait_for_selector('.sheet h2:has-text("Record")'); pg.wait_for_timeout(500)
             assert pg.locator('.sheet h2:has-text("Keep a copy in Photos")').count() == 0, 'no Photos offer for a PDF'
