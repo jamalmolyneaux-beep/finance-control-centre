@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
 // Bump VERSION when releasing so phones pick up the new files.
-const VERSION = 'fcc-v1.6.0';
+const VERSION = 'fcc-v1.7.1';
 const FILES = [
   "./",
   "icons/icon-192.png",
@@ -9,6 +9,7 @@ const FILES = [
   "manifest.webmanifest",
   "src/app/core.js",
   "src/app/demo.js",
+  "src/app/evidence.js",
   "src/app/forms.js",
   "src/app/main.js",
   "src/app/store.js",
@@ -37,7 +38,9 @@ const FILES = [
   "src/engine/tax.js",
   "src/engine/transactions.js",
   "src/engine/util.js",
-  "src/styles.css"
+  "src/styles.css",
+  "vendor/pdfjs/pdf.min.js",
+  "vendor/pdfjs/pdf.worker.min.js"
 ];
 
 self.addEventListener('install', (e) => {

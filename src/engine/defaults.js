@@ -214,6 +214,7 @@ export function defaultConfig() {
       forecastOverrides: {}, // { '2026/27': { payeGross: pence, van: pence, ... } }
     },
     snapshots: { auto: true, graceDays: 3 },
+    evidence: { offerSaveToPhotos: true },
     customFields: [], // { id, label, type: text|number|date|select, options:[], appliesTo:[kinds] }
     reportPresets: [],
     changeLog: [],

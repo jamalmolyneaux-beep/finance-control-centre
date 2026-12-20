@@ -60,7 +60,31 @@ def run():
             f.locator('[name=date]').fill('2026-12-05'); f.locator('[name=amount]').fill('62.40'); f.locator('[name=supplier]').fill('Shell')
             f.locator('[name=categoryId]').select_option('fuel')
             f.locator('[name=__files]').set_input_files(os.path.join(os.path.dirname(__file__), '..', '..', 'icons', 'icon-192.png'))
-            f.locator('button[type=submit]').click(); pg.wait_for_timeout(500)
+            f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet h2:has-text("Keep a copy in Photos")'); assert 'Save Image' in pg.locator('.sheet').last.inner_text()
+            assert pg.locator('.sheet [data-yes]:has-text("Save to Photos")').count() == 1
+            pg.click('.sheet [data-no]'); pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            # Evidence opens in the in-app viewer (images) and PDFs render or explain
+            pg.fill('#q', 'Shell'); pg.wait_for_selector('[data-act=search-open]'); pg.wait_for_timeout(500)
+            pg.locator('[data-act=search-open]').first.click(); pg.wait_for_selector('text=Audit trail')
+            pg.locator('.sheet button.btn[data-view="0"]').click(); pg.wait_for_selector('.viewer img')
+            assert pg.locator('.viewer-t').inner_text() == 'icon-192.png'
+            assert pg.locator('.viewer [data-share]').count() == 1
+            pg.screenshot(path=f'{SHOTS}/13-viewer.png')
+            pg.click('.viewer [data-x]'); pg.wait_for_selector('.viewer', state='detached')
+            pdf = os.path.join(SHOTS, 'invoice.pdf')
+            from PIL import Image, ImageDraw
+            im = Image.new('RGB', (595, 842), 'white'); ImageDraw.Draw(im).text((60, 60), 'INVOICE  Van insurance  £820.00', fill='black'); im.save(pdf)
+            pg.locator('.sheet [data-addfile]').set_input_files(pdf)
+            pg.wait_for_selector('.sheet h2:has-text("Record")'); pg.wait_for_timeout(500)
+            assert pg.locator('.sheet h2:has-text("Keep a copy in Photos")').count() == 0, 'no Photos offer for a PDF'
+            pg.locator('.sheet button.btn[data-view="1"]').click(); pg.wait_for_selector('.viewer')
+            pg.wait_for_function("document.querySelector('.viewer canvas.pdf-page') || /can't be shown/.test(document.querySelector('.viewer-b').innerText)", timeout=30000)
+            assert pg.locator('.viewer canvas.pdf-page').count() >= 1, 'PDF rendered inside the app: ' + pg.inner_text('.viewer-b')
+            assert pg.locator('.viewer-n').inner_text() == '2 of 2'
+            pg.click('.viewer [data-prev]'); pg.wait_for_selector('.viewer img')
+            pg.click('.viewer [data-x]'); pg.locator('.sheet [data-close]').last.click(); pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.goto(BASE + '#/bizexp'); pg.wait_for_selector('h1:has-text("Business Expenses")')
             # expense without evidence -> flagged
             pg.click('[data-act=new][data-type=biz_expense]')
             f = pg.locator('.sheet form').last

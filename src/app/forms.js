@@ -1,6 +1,7 @@
 // Entry forms for every record type, the budget move sheet and receipt OCR.
 import { app, S, C, today, addTxn, updateTxn, storeFile, E } from './core.js';
 import { esc, money, field, readForm, openSheet, closeSheet, toast, toPoundsStr } from './ui.js';
+import { offerSaveToPhotos } from './evidence.js';
 
 const live = (list) => list.filter((x) => !x.archived);
 export const accOpts = (pred = () => true) => live(C().accounts).filter(pred).map((a) => [a.id, a.name]);
@@ -239,7 +240,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
       ${showFiles && !existing ? `<div class="fld"><label>Evidence <span class="opt">optional</span></label>
         <input type="file" name="__files" accept="image/*,application/pdf" multiple data-type="file">
         ${type === 'biz_expense' || type === 'expense' ? '<button type="button" class="btn sm" data-ocr>Read details from receipt photo</button>' : ''}
-        <small class="hint">Photos and PDFs from your camera roll or files. Images are resized to save space.</small></div>` : ''}
+        <small class="hint">Take a photo, or choose one from your Photos or Files. After saving, you can keep a copy of a new photo in your Photos.</small></div>` : ''}
       ${type === 'biz_expense' && !existing ? '<p class="muted small">Expenses without evidence are saved and flagged as missing supporting documentation.</p>' : ''}
       ${existing ? field({ name: '__note', label: 'Reason for change (kept in the audit trail)', type: 'text' }, '') : ''}
       <div class="row-btns sticky"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">${existing ? 'Save changes' : 'Save'}</button></div>
@@ -331,6 +332,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
     closeSheet(el);
     onSaved?.(res.txn);
     if (!existing) afterSave(res.txn);
+    if (!existing && pendingFiles.length) offerSaveToPhotos(pendingFiles);
   });
 }
 

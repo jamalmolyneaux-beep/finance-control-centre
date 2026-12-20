@@ -135,6 +135,7 @@ const ACTIONS = {
   go: (b) => { if (b.dataset.filter) ui.bizexpFilter = b.dataset.filter; if (b.dataset.tab) ui.reportsTab = b.dataset.tab; closeAllSheets(); location.hash = '#/' + b.dataset.to; },
   new: (b) => openForm(b.dataset.type, { preset: b.dataset.preset ? JSON.parse(b.dataset.preset) : null }),
   quick: quickAdd,
+  'photos-offer': () => setConfig((c) => { c.evidence = { ...(c.evidence || {}), offerSaveToPhotos: c.evidence?.offerSaveToPhotos === false }; }, 'Changed the save-to-Photos offer for receipt photos'),
   'inv-value': (b) => openForm('valuation', { preset: { accountId: b.dataset.id }, title: 'Update investment value' }),
   'inv-deposit': (b) => openForm('transfer', { preset: { fromAccountId: curAcc(), toAccountId: b.dataset.id, budgetCategoryId: 'auto' }, title: 'Deposit' }),
   'inv-withdraw': (b) => openForm('transfer', { preset: { fromAccountId: b.dataset.id, toAccountId: curAcc(), budgetCategoryId: null }, title: 'Withdraw' }),

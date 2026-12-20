@@ -2,6 +2,7 @@
 import { app, S, C, E, store, reverseTxn, restoreTxn, deleteTxnPermanently, attachFiles, removeAttachment } from '../core.js';
 import { esc, money, date, openSheet, closeSheet, confirmDialog, promptDialog, toast, empty } from '../ui.js';
 import { openForm, openAllocation, openMove, formTypeOf } from '../forms.js';
+import { openViewer, offerSaveToPhotos } from '../evidence.js';
 
 const OUT = new Set(['expense', 'biz_expense', 'tax_payment']);
 export function amountOf(t) { return t.kind === 'allocation' ? t.lines.reduce((a, l) => a + l.amount, 0) : t.amount; }
@@ -67,8 +68,8 @@ export async function openRecord(id) {
     ${t.kind === 'allocation' ? `<table class="mini"><tbody>${t.lines.map((l) => `<tr><td>${esc(C().budget.categories.find((c) => c.id === l.categoryId)?.name || l.categoryId)}${l.surplus ? ' <em class="tag">surplus rule</em>' : ''}</td><td class="num">${money(l.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
     <dl class="kv">${fields.map(([k, v]) => `<dt>${esc(label(k))}</dt><dd>${fmtVal(k, v)}</dd>`).join('')}${custom.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${avail && t.kind === 'biz_income' ? `<p class="note">Personal money from this payment after business-cost and tax set-asides: <b>${money(avail)}</b></p>` : ''}
-    ${['expense', 'biz_expense', 'income', 'biz_income', 'tax_payment', 'transfer'].includes(t.kind) ? `<h3>Evidence</h3><div class="evidence">${(t.attachments || []).map((a) => `<div class="ev" data-att="${esc(a.id)}"><div class="ev-prev" data-prev="${esc(a.id)}">…</div><div><b>${esc(a.name)}</b><small>Uploaded ${esc(E.fmtDate(a.uploadedAt.slice(0, 10)))} · ${Math.round(a.size / 1024)} KB</small><div class="row-btns left"><button class="btn sm" data-view="${esc(a.id)}">Open</button><button class="btn sm" data-unlink="${esc(a.id)}">Remove</button></div></div></div>`).join('') || `<p class="muted">${t.kind === 'biz_expense' ? 'No supporting evidence yet — this expense is flagged.' : 'No documents attached.'}</p>`}
-      <label class="btn sm file-btn">Add evidence<input type="file" accept="image/*,application/pdf" multiple data-addfile hidden></label></div>` : ''}
+    ${['expense', 'biz_expense', 'income', 'biz_income', 'tax_payment', 'transfer'].includes(t.kind) ? `<h3>Evidence</h3><div class="evidence">${(t.attachments || []).map((a, i) => `<div class="ev" data-att="${esc(a.id)}"><button class="ev-prev" data-view="${i}" data-prev="${esc(a.id)}" aria-label="Open ${esc(a.name)}">…</button><div><b>${esc(a.name)}</b><small>Uploaded ${esc(E.fmtDate(a.uploadedAt.slice(0, 10)))} · ${Math.round(a.size / 1024)} KB</small><div class="row-btns left"><button class="btn sm primary" data-view="${i}">Open</button><button class="btn sm" data-unlink="${esc(a.id)}">Remove</button></div></div></div>`).join('') || `<p class="muted">${t.kind === 'biz_expense' ? 'No supporting evidence yet — this expense is flagged.' : 'No documents attached.'}</p>`}
+      <label class="btn sm file-btn">Add evidence (photo or PDF)<input type="file" accept="image/*,application/pdf" multiple data-addfile hidden></label></div>` : ''}
     <p class="muted small">Edit changes the record and keeps the old values below. Reverse takes it out of every total but keeps it. Delete removes it for good.</p>
     <h3>Audit trail</h3>
     <ol class="audit">${(t.history || []).slice().reverse().map((h) => `<li><b>${esc(h.action)}</b> ${esc(new Date(h.at).toLocaleString('en-GB'))}${h.note ? ` — ${esc(h.note)}` : ''}${h.before && Object.keys(h.before).length ? `<small>Previous values: ${Object.entries(h.before).map(([k, v]) => `${esc(label(k))} ${fmtVal(k, v)}`).join('; ')}</small>` : ''}</li>`).join('')}</ol>
@@ -88,7 +89,7 @@ export async function openRecord(id) {
   }
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.view) { const f = await store.getFile(b.dataset.view); if (f) window.open(URL.createObjectURL(f.blob), '_blank'); }
+    if (b.dataset.view !== undefined) openViewer(t.attachments, +b.dataset.view);
     if (b.dataset.unlink) { if (await confirmDialog('Remove this document from the record?', { detail: 'The change is kept in the audit trail and the file stays in your backups.' })) { await removeAttachment(t.id, b.dataset.unlink); closeSheet(el); openRecord(t.id); } }
     if (b.hasAttribute('data-edit')) { closeSheet(el); if (t.kind === 'budget_move') openMove({ existing: t }); else if (t.kind === 'allocation') openAllocation({ existing: t }); else if (['opening', 'opening_tax', 'opening_business'].includes(t.kind)) app.openOpening?.(t); else openForm(formTypeOf(t), { existing: t }); }
     if (b.hasAttribute('data-reverse')) {
@@ -101,6 +102,6 @@ export async function openRecord(id) {
     }
   });
   el.addEventListener('change', async (e) => {
-    if (e.target.matches('[data-addfile]') && e.target.files.length) { await attachFiles(t.id, [...e.target.files]); closeSheet(el); openRecord(t.id); }
+    if (e.target.matches('[data-addfile]') && e.target.files.length) { const files = [...e.target.files]; await attachFiles(t.id, files); closeSheet(el); openRecord(t.id); offerSaveToPhotos(files); }
   });
 }

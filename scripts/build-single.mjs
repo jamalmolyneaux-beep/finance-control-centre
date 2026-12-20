@@ -1,4 +1,5 @@
 // Builds the "few files" version for uploading from a phone (no folders, no build step on GitHub).
+// Note: the single-file build does not include PDF.js (vendor/); PDFs there open via Share / Save.
 // Usage: npx esbuild@0.24.0 --version >/dev/null && node scripts/build-single.mjs <outdir>
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';

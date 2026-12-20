@@ -101,6 +101,12 @@ All tax figures are **provisional estimates**, not HMRC calculations. 2026/27 En
 | 18 | Search finds current, historical and archived records | stage1, browser test |
 | 19–20 | Editor changes don't corrupt history or calculations | stage4, browser test |
 
+## Receipts and evidence
+
+Tap a receipt to open it in the in-app viewer: images full screen (tap to zoom) and PDFs rendered page by page. PDF.js ships with the app in `vendor/pdfjs` (Apache-2.0), so PDFs open offline. **Share / Save** opens the iPhone Share menu.
+
+iPhone doesn't let web apps save to Photos by themselves. After you add a new photo, the app offers **Save to Photos**, which opens the Share menu: one tap on **Save Image**. You can switch the offer off in Settings → Your data → Receipt photos. For fully automatic copies, take receipts with the Camera app and choose them from your library.
+
 ## Optional receipt reading (OCR)
 
 "Read details from receipt photo" loads tesseract.js from jsDelivr the first time it's used (about 10 MB, needs internet). It runs on the device and always asks you to confirm the supplier, date and amount before using them.
