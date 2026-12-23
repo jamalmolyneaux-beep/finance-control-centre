@@ -227,10 +227,12 @@ def run():
             pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000); pg.wait_for_timeout(300)
             assert '£1,050.00' in pg.locator('section.debt').first.inner_text(), 'same-day repayment after a balance update counts'
             # Update the balance, then repay with the default (today's) date: the repayment must come off
-            pg.click('[data-act=debt-balance]'); f = pg.locator('.sheet form').last
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.click('[data-act=debt-balance]'); pg.wait_for_selector('.sheet form [name=owed]'); pg.wait_for_timeout(400); f = pg.locator('.sheet form').last
             tracked_fill(f.locator('[name=owed]'), '526.85'); submit(pg, f.locator('button[type=submit]'))
             assert '£526.85' in pg.locator('section.debt').first.inner_text(), 'balance update today'
-            pg.click('[data-act=debt-pay]'); f = pg.locator('.sheet form').last
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.click('[data-act=debt-pay]'); pg.wait_for_selector('.sheet form [name=amount]'); pg.wait_for_timeout(400); f = pg.locator('.sheet form').last
             tracked_fill(f.locator('[name=amount]'), '50'); submit(pg, f.locator('button[type=submit]'))
             assert '£476.85' in pg.locator('section.debt').first.inner_text(), 'repayment after a balance update comes off it'
             assert 'since then −£50.00' in pg.locator('section.debt').first.inner_text(), 'card shows the change since the balance entered'
