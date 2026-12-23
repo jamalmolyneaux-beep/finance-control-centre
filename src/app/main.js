@@ -125,9 +125,18 @@ function moreMenu() {
 const curAcc = () => C().accounts.find((a) => a.owner === 'personal' && a.type === 'current' && !a.archived)?.id;
 const debtAcc = (id) => C().accounts.find((a) => a.id === id) || C().accounts.find((a) => E.isDebt(a) && !a.archived);
 function debtPay(id) {
+  const all = C().accounts.filter((a) => E.isDebt(a) && !a.archived);
+  if (!all.length) { toast('Add the debt first'); return addDebt(); }
+  if (!id && all.length > 1) {
+    // More than one debt: ask which, rather than guessing.
+    const owed = Object.fromEntries(E.debtSummary(S(), today()).debts.map((x) => [x.account.id, x.owed]));
+    const el = openSheet(`<ul class="menu">${all.map((a) => `<li><button data-pick="${esc(a.id)}">${esc(a.name)}<span>${money(owed[a.id] || 0)} owed ›</span></button></li>`).join('')}</ul>`, { title: 'Which debt are you paying?' });
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) { closeSheet(el); debtPay(b.dataset.pick); } });
+    return null;
+  }
   const d = debtAcc(id);
-  if (!d) { toast('Add the debt first'); return addDebt(); }
-  return openForm('transfer', { preset: { fromAccountId: curAcc(), toAccountId: d.id, amount: d.payment || null, description: `Repayment – ${d.name}` }, title: 'Debt repayment' });
+  return openForm('transfer', { preset: { fromAccountId: curAcc(), toAccountId: d.id, amount: d.payment || null, description: `Repayment – ${d.name}` }, title: `Repayment – ${d.name}`,
+    onSaved: () => { const x = E.debtSummary(S(), today()).debts.find((y) => y.account.id === d.id); if (x) toast(`${d.name}: ${E.fmtMoney(x.owed)} now owed`, 'ok'); } });
 }
 
 // ---------- event delegation ----------

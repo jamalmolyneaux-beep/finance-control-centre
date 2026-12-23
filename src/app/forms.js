@@ -120,7 +120,7 @@ const DEFS = {
   debt_balance: () => [
     { name: 'accountId', label: 'Debt', type: 'select', options: accOpts((a) => a.type === 'debt' && a.owner === 'personal'), required: true },
     { name: 'date', label: 'Balance date', type: 'date', required: true, hint: 'e.g. the statement date' },
-    { name: 'owed', label: 'Amount owed on that date', type: 'money', required: true, hint: 'Sets the balance to this figure. Use it to match your statement or lender’s app.' },
+    { name: 'owed', label: 'Amount owed on that date', type: 'money', required: true, hint: 'Sets the balance to this figure, to match your statement or bank app. Repayments or spending you record after this update are added on top.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   interest: () => [

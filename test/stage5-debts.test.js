@@ -134,3 +134,16 @@ test('records dated before an opening balance count as spending but do not doubl
   add(s, { kind: 'valuation', date: '2026-12-19', accountId: 'acc_card', amount: -p(1180) });
   assert.equal(E.debtSummary(s, '2026-12-20').totalOwed, p(1180));
 });
+
+test('a balance update then a repayment on the same day: the repayment counts (reported case)', () => {
+  const s = newState('2026-12-01');
+  add(s, { kind: 'opening', date: '2026-12-01', accountId: 'acc_current', amount: p(1000) });
+  s.config.accounts.push({ id: 'acc_od', name: 'NatWest overdraft', type: 'debt', owner: 'personal', archived: false, debtType: 'overdraft' });
+  add(s, { kind: 'opening', date: '2026-12-20', accountId: 'acc_od', amount: -p(800) });
+  add(s, { kind: 'valuation', date: '2026-12-23', accountId: 'acc_od', amount: -p(750) });
+  transfer(s, '2026-12-23', 'acc_current', 'acc_od', 50);
+  assert.equal(E.debtSummary(s, '2026-12-23').totalOwed, p(700));
+  // and the other way round: repayment first, then the new balance from the bank app (which includes it)
+  add(s, { kind: 'valuation', date: '2026-12-23', accountId: 'acc_od', amount: -p(690) });
+  assert.equal(E.debtSummary(s, '2026-12-23').totalOwed, p(690));
+});

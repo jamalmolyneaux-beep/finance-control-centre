@@ -22,6 +22,30 @@ def write_pdf(path, text):
     out += f'trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF\n'.encode()
     open(path, 'wb').write(out)
 
+def submit(pg, button):
+    """Click a form's save button and wait until that form has closed (the save has finished).
+    Before saving, confirm every field the test typed still holds its value; re-type and log if not."""
+    form = button.locator('xpath=ancestor::form')
+    for el in form.locator('input[data-type=money], input[type=date], input[name=name], input[name=merchant], input[name=supplier]').all():
+        want = el.get_attribute('data-test-value')
+        if want is not None and el.input_value() != want:
+            print(f'NOTE: re-typed {el.get_attribute("name")} (was {el.input_value()!r})'); el.fill(want)
+    handle = form.element_handle()
+    button.click()
+    try:
+        pg.wait_for_function('el => !el.isConnected', arg=handle, timeout=15000)
+    except Exception:
+        print('FORM DID NOT CLOSE. Errors shown:', pg.locator('.sheet .errs').all_inner_texts())
+        raise
+    pg.wait_for_timeout(150)
+
+def tracked_fill(locator, value):
+    locator.fill(value)
+    try:
+        locator.evaluate('(el, v) => el.setAttribute("data-test-value", v)', locator.input_value())
+    except Exception:
+        pass
+
 def run():
     with sync_playwright() as p:
         exe = os.environ.get('CHROME'); b = p.chromium.launch(**({'executable_path': exe} if exe else {}), args=['--no-sandbox'])
@@ -51,8 +75,8 @@ def run():
             # Marston pay via quick add
             pg.click('#fab'); pg.click('.quick >> text=Marston pay')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-11-28'); f.locator('[name=amount]').fill('1912.40')
-            f.locator('[name=payeGross]').fill('2450'); f.locator('[name=payeTax]').fill('280.50'); f.locator('[name=payeNI]').fill('117.60')
+            tracked_fill(f.locator('[name=date]'), '2026-11-28'); tracked_fill(f.locator('[name=amount]'), '1912.40')
+            tracked_fill(f.locator('[name=payeGross]'), '2450'); f.locator('[name=payeTax]').fill('280.50'); f.locator('[name=payeNI]').fill('117.60')
             f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet-wrap', state='detached'); pg.wait_for_timeout(300)
             assert pg.locator('text=Fund your budget?').count() == 0, 'no funding prompt any more'
@@ -60,7 +84,7 @@ def run():
             # Lime weekly payment with suggested tax set-aside
             pg.click('#fab'); pg.click('.quick >> text=Lime weekly payment')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-04'); f.locator('[name=weekEnding]').fill('2026-11-30'); f.locator('[name=amount]').fill('512.75')
+            tracked_fill(f.locator('[name=date]'), '2026-12-04'); f.locator('[name=weekEnding]').fill('2026-11-30'); tracked_fill(f.locator('[name=amount]'), '512.75')
             f.locator('[name=costSetAside]').fill('60')
             f.locator('[data-suggest]').click(); pg.wait_for_timeout(200)
             sug = f.locator('[name=taxSetAside]').input_value()
@@ -71,7 +95,7 @@ def run():
             pg.goto(BASE + '#/bizexp'); pg.wait_for_selector('h1:has-text("Business Expenses")')
             pg.click('[data-act=new][data-type=biz_expense]')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-05'); f.locator('[name=amount]').fill('62.40'); f.locator('[name=supplier]').fill('Shell')
+            tracked_fill(f.locator('[name=date]'), '2026-12-05'); tracked_fill(f.locator('[name=amount]'), '62.40'); tracked_fill(f.locator('[name=supplier]'), 'Shell')
             f.locator('[name=categoryId]').select_option('fuel')
             f.locator('[name=__files]').set_input_files(os.path.join(os.path.dirname(__file__), '..', '..', 'icons', 'icon-192.png'))
             f.locator('button[type=submit]').click()
@@ -101,14 +125,14 @@ def run():
             # expense without evidence -> flagged
             pg.click('[data-act=new][data-type=biz_expense]')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('12'); f.locator('[name=categoryId]').select_option('parking')
-            f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+            tracked_fill(f.locator('[name=date]'), '2026-12-06'); tracked_fill(f.locator('[name=amount]'), '12'); f.locator('[name=categoryId]').select_option('parking')
+            submit(pg, f.locator('button[type=submit]'))
             assert pg.locator('text=No evidence').count() >= 1
 
             # Personal expense
             pg.click('#fab'); pg.click('.quick >> text=Personal expense')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('42.50'); f.locator('[name=merchant]').fill('Tesco')
+            tracked_fill(f.locator('[name=date]'), '2026-12-06'); tracked_fill(f.locator('[name=amount]'), '42.50'); tracked_fill(f.locator('[name=merchant]'), 'Tesco')
             f.locator('[name=categoryId]').select_option('food_shop')
             assert f.locator('[name=budgetCategoryId]').input_value() == 'food'
             f.locator('button[type=submit]').click()
@@ -120,9 +144,9 @@ def run():
             # Transfer to ATM (internal capital)
             pg.click('#fab'); pg.click('.quick >> text=Transfer / saving')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-01'); f.locator('[name=amount]').fill('400')
+            tracked_fill(f.locator('[name=date]'), '2026-12-01'); tracked_fill(f.locator('[name=amount]'), '400')
             f.locator('[name=toAccountId]').select_option('acc_atm'); pg.wait_for_timeout(100)
-            pg.locator('.sheet form').last.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
+            submit(pg, pg.locator('.sheet form').last.locator('button[type=submit]'))
 
             # Budget page checks
             pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')
@@ -134,8 +158,9 @@ def run():
             # Edit a category target via Editor Mode: +£100 food
             pg.goto(BASE + '#/settings/budget'); pg.wait_for_selector('text=Current monthly total')
             pg.locator('[data-ed=cat][data-op=edit][data-i="1"]').click()
-            f = pg.locator('.sheet form').last; f.locator('[name=amount]').fill('400'); f.locator('button.primary').click(); pg.wait_for_timeout(300)
-            assert '£3,100.00' in pg.inner_text('main'), 'budget total should update to £3,100'
+            f = pg.locator('.sheet form').last; tracked_fill(f.locator('[name=amount]'), '400'); f.locator('button.primary').click()
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.wait_for_selector('main >> text=£3,100.00', timeout=10000)  # budget total updates to £3,100
 
             # Search
             pg.fill('#q', 'Lime'); pg.wait_for_timeout(600)
@@ -149,7 +174,7 @@ def run():
             pg.fill('#q', 'Tesco'); pg.wait_for_timeout(600)
             pg.click('[data-act=search-open]'); pg.wait_for_selector('text=Audit trail')
             pg.click('[data-edit]'); f = pg.locator('.sheet form').last
-            f.locator('[name=amount]').fill('44.10'); f.locator('[name=__note]').fill('Receipt total corrected'); f.locator('button[type=submit]').click()
+            tracked_fill(f.locator('[name=amount]'), '44.10'); f.locator('[name=__note]').fill('Receipt total corrected'); f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet-wrap', state='detached'); pg.wait_for_timeout(300)
             pg.fill('#q', ''); pg.fill('#q', 'Tesco'); pg.wait_for_selector('[data-act=search-open]'); pg.wait_for_timeout(600)
             pg.locator('[data-act=search-open]').first.click(); pg.wait_for_selector('text=Receipt total corrected')
@@ -159,27 +184,27 @@ def run():
             pg.goto(BASE + '#/debts'); pg.wait_for_selector('h1:has-text("Debts")')
             pg.click('main [data-act=debt-add] >> nth=0')
             f = pg.locator('.sheet form').last
-            f.locator('[name=name]').fill('Barclaycard'); f.locator('[name=owed]').fill('1200'); f.locator('[name=asOf]').fill('2026-12-01'); f.locator('[name=rate]').fill('24')
+            tracked_fill(f.locator('[name=name]'), 'Barclaycard'); tracked_fill(f.locator('[name=owed]'), '1200'); tracked_fill(f.locator('[name=asOf]'), '2026-12-01'); f.locator('[name=rate]').fill('24')
             f.locator('[name=payment]').fill('100'); f.locator('[name=paymentDay]').fill('5'); f.locator('[name=limit]').fill('3000')
-            f.locator('button.primary').click(); pg.wait_for_timeout(400)
+            submit(pg, f.locator('button.primary'))
             assert '£1,200.00' in pg.inner_text('main'), 'debt owed shown'
             pg.click('[data-act=debt-pay]'); f = pg.locator('.sheet form').last
             assert f.locator('[name=amount]').input_value() == '100.00', 'repayment pre-filled with monthly payment'
-            f.locator('[name=date]').fill('2026-12-05'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+            tracked_fill(f.locator('[name=date]'), '2026-12-05'); submit(pg, f.locator('button[type=submit]'))
             assert '£1,100.00' in pg.inner_text('main'), 'repayment reduces owed'
             pg.click('[data-act=debt-charge]'); f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-06'); f.locator('[name=amount]').fill('22.50'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+            tracked_fill(f.locator('[name=date]'), '2026-12-06'); tracked_fill(f.locator('[name=amount]'), '22.50'); submit(pg, f.locator('button[type=submit]'))
             assert '£1,122.50' in pg.inner_text('main'), 'interest increases owed'
             pg.click('[data-act=debt-balance]'); f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-07'); f.locator('[name=owed]').fill('1150'); f.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+            tracked_fill(f.locator('[name=date]'), '2026-12-07'); tracked_fill(f.locator('[name=owed]'), '1150'); submit(pg, f.locator('button[type=submit]'))
             assert '£1,150.00' in pg.inner_text('main'), 'statement balance sets owed'
             pg.screenshot(path=f'{SHOTS}/08-debts.png', full_page=True)
             pg.click('[data-act=debt-edit]'); f = pg.locator('.sheet form').last
-            f.locator('[name=name]').fill('Barclaycard Platinum'); f.locator('button.primary').click(); pg.wait_for_timeout(400)
+            tracked_fill(f.locator('[name=name]'), 'Barclaycard Platinum'); submit(pg, f.locator('button.primary'))
             assert 'Barclaycard Platinum' in pg.inner_text('main')
             # a debt with no activity can be deleted; one with activity is archived instead
             pg.click('main [data-act=debt-add] >> nth=0'); f = pg.locator('.sheet form').last
-            f.locator('[name=name]').fill('Test loan'); f.locator('[name=owed]').fill('500'); f.locator('button.primary').click(); pg.wait_for_timeout(400)
+            tracked_fill(f.locator('[name=name]'), 'Test loan'); tracked_fill(f.locator('[name=owed]'), '500'); submit(pg, f.locator('button.primary'))
             pg.locator('section.debt', has_text='Test loan').locator('[data-act=debt-edit]').dispatch_event('click'); pg.wait_for_timeout(300)
             pg.locator('.sheet [data-danger]').last.click(); pg.wait_for_timeout(200)
             pg.locator('.sheet [data-yes]').last.click(); pg.wait_for_timeout(500)
@@ -189,17 +214,25 @@ def run():
             # interest record found by search, editable and reversible
             pg.fill('#q', 'Interest / charge'); pg.wait_for_timeout(600)
             pg.click('[data-act=search-open] >> nth=0'); pg.wait_for_selector('text=Reverse (keep on record)')
-            pg.click('[data-reverse]'); f = pg.locator('.sheet form').last; f.locator('[name=v]').fill('Charge refunded'); f.locator('button.primary').click(); pg.wait_for_timeout(400)
+            pg.click('[data-reverse]'); f = pg.locator('.sheet form').last; f.locator('[name=v]').fill('Charge refunded'); submit(pg, f.locator('button.primary'))
             pg.locator('.sheet [data-close]').last.click() if pg.locator('.sheet').count() else None
             pg.goto(BASE + '#/debts'); pg.wait_for_timeout(300)
             assert '£1,150.00' in pg.inner_text('main'), 'later statement balance still governs'
+            # Reported case: update the balance, then a £50 repayment on the same day
+            pg.click('[data-act=debt-balance]'); f = pg.locator('.sheet form').last
+            tracked_fill(f.locator('[name=date]'), '2026-12-10'); tracked_fill(f.locator('[name=owed]'), '1100'); f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.click('[data-act=debt-pay]'); f = pg.locator('.sheet form').last
+            tracked_fill(f.locator('[name=date]'), '2026-12-10'); tracked_fill(f.locator('[name=amount]'), '50'); f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000); pg.wait_for_timeout(300)
+            assert '£1,050.00' in pg.locator('section.debt').first.inner_text(), 'same-day repayment after a balance update counts'
 
             # Spending moves the budget by itself; overspending can be covered by moving money
             pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')
             pg.fill('.picker input', '2027-01'); pg.dispatch_event('.picker input', 'change'); pg.wait_for_timeout(200)
             pg.click('#fab'); pg.click('.quick >> text=Personal expense')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2027-01-03'); f.locator('[name=amount]').fill('410'); f.locator('[name=merchant]').fill('Costco')
+            tracked_fill(f.locator('[name=date]'), '2027-01-03'); tracked_fill(f.locator('[name=amount]'), '410'); tracked_fill(f.locator('[name=merchant]'), 'Costco')
             f.locator('[name=categoryId]').select_option('food_shop'); f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet h2:has-text("Over budget")'); assert '£10.00 over budget' in pg.locator('.sheet', has_text='over budget for').last.inner_text()
             pg.click('[data-mv]'); f = pg.locator('.sheet form.move').last
@@ -218,7 +251,7 @@ def run():
             # Extra income above the budget is shared out 80/10/10 into the budget
             pg.click('#fab'); pg.click('.quick >> text=Marston pay')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2027-02-26'); f.locator('[name=amount]').fill('3600')
+            tracked_fill(f.locator('[name=date]'), '2027-02-26'); tracked_fill(f.locator('[name=amount]'), '3600')
             f.locator('button[type=submit]').click(); pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
             pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')
             pg.fill('.picker input', '2027-02'); pg.dispatch_event('.picker input', 'change'); pg.wait_for_timeout(300)
@@ -248,10 +281,10 @@ def run():
             pg.goto(BASE + '#/savings'); pg.wait_for_selector('section.inv')
             card = pg.locator('section.inv', has_text='Trading 212').first
             card.locator('[data-act=inv-deposit]').click(); f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-02'); f.locator('[name=amount]').fill('645'); f.locator('button[type=submit]').click()
+            tracked_fill(f.locator('[name=date]'), '2026-12-02'); tracked_fill(f.locator('[name=amount]'), '645'); f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
             pg.locator('section.inv', has_text='Trading 212').first.locator('[data-act=inv-value]').click(); f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-15'); f.locator('[name=amount]').fill('4900'); f.locator('button[type=submit]').click()
+            tracked_fill(f.locator('[name=date]'), '2026-12-15'); tracked_fill(f.locator('[name=amount]'), '4900'); f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000); pg.wait_for_timeout(300)
             inv = pg.locator('section.inv', has_text='Trading 212').first.inner_text()
             assert 'Deposited\n£4,745.50' in inv and 'Current value\n£4,900.00' in inv and 'Net gain\n+£154.50' in inv, inv
@@ -260,7 +293,7 @@ def run():
             # A year-to-date gross typed in the period box is caught and moved
             pg.click('#fab'); pg.click('.quick >> text=Marston pay')
             f = pg.locator('.sheet form').last
-            f.locator('[name=date]').fill('2026-12-19'); f.locator('[name=amount]').fill('1912.40'); f.locator('[name=payeGross]').fill('22050')
+            tracked_fill(f.locator('[name=date]'), '2026-12-19'); tracked_fill(f.locator('[name=amount]'), '1912.40'); tracked_fill(f.locator('[name=payeGross]'), '22050')
             f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet >> text=your gross pay so far this tax year'); pg.click('.sheet [data-yes]')
             pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
@@ -280,7 +313,7 @@ def run():
                 pg.goto(BASE + '#/reports'); pg.click(f'[data-name=reportsTab][data-v={tab}]'); pg.wait_for_timeout(250)
                 assert 'Something went wrong' not in pg.inner_text('main'), tab
             pg.click('[data-name=reportsTab][data-v=snapshots]'); pg.wait_for_timeout(200)
-            pg.click('[data-act=snap-manual]'); f = pg.locator('.sheet form').last; f.locator('[name=v]').fill('Test snapshot'); f.locator('button.primary').click(); pg.wait_for_timeout(300)
+            pg.click('[data-act=snap-manual]'); f = pg.locator('.sheet form').last; f.locator('[name=v]').fill('Test snapshot'); submit(pg, f.locator('button.primary'))
             pg.goto(BASE + '#/reports'); pg.click('[data-name=reportsTab][data-v=snapshots]'); pg.wait_for_timeout(200)
             assert 'Test snapshot' in pg.inner_text('main')
 

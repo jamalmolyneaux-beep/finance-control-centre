@@ -156,9 +156,11 @@ function ordered(state) {
   return live(state).slice().sort((a, b) => {
     const da = effDate(a), db = effDate(b);
     if (da !== db) return da < db ? -1 : 1;
-    const va = a.kind === 'valuation' ? 1 : 0, vb = b.kind === 'valuation' ? 1 : 0;
-    if (va !== vb) return va - vb;
-    return (a.createdAt || '') < (b.createdAt || '') ? -1 : 1;
+    // Same day: opening balances first, then in the order you entered them. So a balance update
+    // followed by a repayment shows the repayment, and a deposit followed by a valuation is included in it.
+    const oa = a.kind === 'opening' ? 0 : 1, ob = b.kind === 'opening' ? 0 : 1;
+    if (oa !== ob) return oa - ob;
+    return (a.createdAt || '') < (b.createdAt || '') ? -1 : (a.createdAt || '') > (b.createdAt || '') ? 1 : 0;
   });
 }
 
