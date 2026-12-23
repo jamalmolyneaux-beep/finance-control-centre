@@ -59,7 +59,7 @@ export function overview() {
 
   W.tax = tax.missingRules ? card('Tax', `<p>No tax rules for ${esc(ty)}. Add them in Settings → Tax rules.</p>`) : card(`Provisional tax ${ty}`, `<div class="stats">
     ${stat('Combined self-employed profit', money(tax.toDate.tradingProfit), { sub: 'Taxable, to date' })}
-    ${stat('Additional Income Tax', money(tax.forecast.additionalIncomeTax), { tag: 'Forecast', sub: 'After PAYE already deducted' })}
+    ${stat('Extra Income Tax', money(tax.forecast.additionalIncomeTax), { tag: 'Forecast', sub: 'From business and other income; Marston pay is taxed through PAYE' })}
     ${stat('Class 4 NI', money(tax.forecast.class4), { tag: 'Forecast' })}
     ${stat('Tax reserve held', money(tax.reserveHeld))}
     ${stat('Reserve more now', money(tax.recommendedReserveNow), { cls: tax.recommendedReserveNow ? 'warnv key' : 'key' })}

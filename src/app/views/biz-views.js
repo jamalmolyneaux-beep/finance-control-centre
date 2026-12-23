@@ -133,8 +133,9 @@ export function tax() {
       ${row('Taxable income', money(A.taxableIncome), money(F.taxableIncome))}
       ${row('Bands', esc(bands(A.nonSavingsBands)), esc(bands(F.nonSavingsBands)), 'small')}
       ${row('<b>Income Tax on all income</b>', money(A.incomeTax), money(F.incomeTax), 'tot')}
-      ${row('Less PAYE tax already deducted', money(-A.payeTaxDeducted), money(-F.payeTaxDeducted))}
-      ${row('<b>Additional Income Tax</b>', money(A.additionalIncomeTax), money(F.additionalIncomeTax), 'tot')}
+      ${A.payeSettled ? row('Less tax on Marston pay alone (collected through PAYE)', money(-A.taxOnPayeAlone), money(-F.taxOnPayeAlone)) : row('Less PAYE tax recorded on your payslips', money(-A.payeTaxDeducted), money(-F.payeTaxDeducted))}
+      ${row(A.payeSettled ? '<b>Extra Income Tax from business and other income</b>' : '<b>Additional Income Tax</b>', money(A.additionalIncomeTax), money(F.additionalIncomeTax), 'tot')}
+      ${A.payeSettled && A.payeTaxDeducted ? row('PAYE tax recorded on your payslips (for information)', money(A.payeTaxDeducted), money(F.payeTaxDeducted), 'small') : ''}
       ${row('Class 4 NI (6% / 2%)', money(A.class4), money(F.class4))}
       ${row('Class 2 NI', A.class2.credited ? 'Credited, nothing to pay' : A.class2.voluntary ? money(A.class2.voluntary) : 'Below threshold — voluntary', F.class2.credited ? 'Credited, nothing to pay' : F.class2.voluntary ? money(F.class2.voluntary) : 'Below threshold — voluntary')}
       ${row('<b>Self-assessment estimate</b>', money(A.selfAssessment), money(F.selfAssessment), 'tot')}
@@ -142,6 +143,9 @@ export function tax() {
       ${row('Tax already paid for this year', money(tp.taxPaid), money(tp.taxPaid))}
       ${row('Tax reserve held', money(tp.reserveHeld), money(tp.reserveHeld))}
     </tbody></table></div>
+    ${A.payeSettled ? `<p class="note">Marston pay is taxed before you're paid, so on its own it never needs a reserve. This estimate is only the extra tax your Van, ATM and other income add on top of your salary${F.tradingProfit === 0 && !F.inputs.otherTaxable && !F.inputs.otherSE ? ' — and with no business profit recorded so far, there is nothing extra to reserve' : ''}.</p>` : `<p class="note warn">Checking against the PAYE tax you've recorded (Settings → Tax). Missing payslip tax figures will show as tax owed.</p>`}
+    ${tp.inputs.payeFromYtd ? `<p class="muted small">Marston totals use the year-to-date figures from your payslip of ${date(tp.inputs.payeYtdDate)}.</p>` : ''}
+    ${tp.inputs.ytdSuspects.length ? `<p class="note warn">${tp.inputs.ytdSuspects.length} payslip${tp.inputs.ytdSuspects.length > 1 ? 's have' : ' has'} a gross pay figure that looks like a year-to-date total. Open ${tp.inputs.ytdSuspects.length > 1 ? 'them' : 'it'} and move the figure to “Gross pay so far this tax year”. <button class="btn sm" data-act="open-txn" data-id="${esc(tp.inputs.ytdSuspects[0])}">Open</button></p>` : ''}
     ${tp.inputs.grossEstimated ? `<p class="note warn">${tp.inputs.grossEstimated} payslip${tp.inputs.grossEstimated > 1 ? 's have' : ' has'} no gross pay recorded; net + tax + NI was used instead.</p>` : ''}
     ${review.length ? `<p class="note warn">${review.length} business expense${review.length > 1 ? 's' : ''} marked "requires review" are not deducted.</p>` : ''}
     <p class="muted small">Van and ATM stay separate in their own accounts; their taxable profits are combined here before tax is worked out, so income moves through the bands correctly. The forecast projects your figures to date across the full year unless you set your own figures below. "Reserve more now" uses the higher of the liability to date and the forecast's share for the time elapsed.</p>`)}

@@ -22,6 +22,23 @@ export function personalAllowance(rules, adjustedNet) {
   return Math.max(0, rules.personalAllowance - Math.floor(excess / 2));
 }
 
+// Income Tax on a given amount of non-savings and savings income (England bands).
+export function incomeTaxOn(rules, nonSavings, savings = 0) {
+  const total = nonSavings + savings;
+  const pa = personalAllowance(rules, total);
+  const nsTaxable = Math.max(0, nonSavings - pa);
+  const paLeft = Math.max(0, pa - nonSavings);
+  const savTaxable = Math.max(0, savings - paLeft);
+  const ns = chargeBands(rules, 0, nsTaxable);
+  const s = rules.savings;
+  const taxableTotal = nsTaxable + savTaxable;
+  const startingRate = Math.max(0, s.startingBand - nsTaxable);
+  const psa = taxableTotal <= rules.basicBand ? s.psaBasic : taxableTotal <= rules.additionalThreshold ? s.psaHigher : s.psaAdditional;
+  const zeroSavings = Math.min(savTaxable, startingRate + psa);
+  const sv = chargeBands(rules, nsTaxable + zeroSavings, nsTaxable + savTaxable);
+  return { incomeTax: ns.tax + sv.tax, pa, nsTaxable, savTaxable, taxableTotal, nsParts: ns.parts, svParts: sv.parts, zeroSavings };
+}
+
 export function computeTax(rules, settings, inp) {
   const profits = Object.values(inp.bizProfits || {});
   const losses = sum(profits.filter((p) => p < 0));
@@ -50,14 +67,19 @@ export function computeTax(rules, settings, inp) {
   const c2 = rules.class2;
   const class2Credited = trading >= c2.spt;
   const class2Voluntary = !class2Credited && trading > 0 && settings.payVoluntaryClass2 ? c2.weeklyRate * 52 : 0;
+  // PAYE settled at source (default): employment income is taxed through payroll, so only the extra tax
+  // that other income adds on top of it is due through self-assessment. Losses can never create a bill.
+  const settled = settings.payeSettledAtSource !== false;
+  const taxOnPayeAlone = incomeTaxOn(rules, inp.payeGross || 0, 0).incomeTax;
+  const additional = settled ? incomeTax - taxOnPayeAlone : incomeTax - (inp.payeTax || 0);
   return {
-    inputs: inp, tradingProfit: trading, tradingLosses: losses, nonSavings, savings, totalIncome: total,
+    inputs: inp, tradingProfit: trading, payeSettled: settled, taxOnPayeAlone, tradingLosses: losses, nonSavings, savings, totalIncome: total,
     personalAllowance: pa, taxableIncome: taxableTotal, nonSavingsBands: ns.parts, savingsBands: sv.parts,
     savingsZeroRated: zeroSavings, incomeTax, class4, class4Main, class4Upper,
     class2: { credited: class2Credited, threshold: c2.spt, voluntary: class2Voluntary },
     payeTaxDeducted: inp.payeTax || 0, payeNI: inp.payeNI || 0,
-    additionalIncomeTax: incomeTax - (inp.payeTax || 0),
-    selfAssessment: incomeTax - (inp.payeTax || 0) + class4 + class2Voluntary,
+    additionalIncomeTax: additional,
+    selfAssessment: additional + class4 + class2Voluntary,
   };
 }
 
@@ -67,14 +89,28 @@ export function taxInputs(state, ty, asOf) {
   const L = live(state);
   const inYear = (t) => effDate(t) >= s && effDate(t) <= end;
   let payeGross = 0, payeTax = 0, payeNI = 0, pension = 0, grossEstimated = 0;
-  for (const t of L.filter((t) => t.kind === 'income' && t.classification === 'paye' && inYear(t))) {
-    const g = t.payeGross != null ? t.payeGross : t.amount + (t.payeTax || 0) + (t.payeNI || 0);
+  const slips = L.filter((t) => t.kind === 'income' && t.classification === 'paye' && inYear(t)).sort((a, b) => (effDate(a) < effDate(b) ? -1 : effDate(a) > effDate(b) ? 1 : 0));
+  const grossOf = (t) => (t.payeGross != null ? t.payeGross : t.amount + (t.payeTax || 0) + (t.payeNI || 0));
+  // A period gross far above what the payslip adds up to is probably a year-to-date figure typed in the wrong box.
+  const ytdSuspects = slips.filter((t) => t.payeGross != null && t.amount > 0 && t.payeGross > 2.5 * (t.amount + (t.payeTax || 0) + (t.payeNI || 0) + (t.pension || 0))).map((t) => t.id);
+  for (const t of slips) {
     if (t.payeGross == null) grossEstimated += 1;
-    payeGross += g; payeTax += t.payeTax || 0; payeNI += t.payeNI || 0; pension += t.pension || 0;
+    payeGross += grossOf(t); payeTax += t.payeTax || 0; payeNI += t.payeNI || 0; pension += t.pension || 0;
   }
   let otherTaxPaid = 0;
-  for (const o of L.filter((t) => t.kind === 'opening_tax' && t.taxYear === ty)) {
+  const openings = L.filter((t) => t.kind === 'opening_tax' && t.taxYear === ty);
+  for (const o of openings) {
     payeGross += o.payeGross || 0; payeTax += o.payeTax || 0; payeNI += o.payeNI || 0; otherTaxPaid += o.otherTaxPaid || 0;
+  }
+  // Year-to-date figures copied from the latest payslip are the most reliable totals: use them when given.
+  const ytd = slips.filter((t) => t.ytdGross != null).at(-1);
+  let payeFromYtd = false;
+  if (ytd) {
+    const after = slips.filter((t) => effDate(t) > effDate(ytd));
+    payeGross = ytd.ytdGross + sum(after, grossOf);
+    if (ytd.ytdTax != null) payeTax = ytd.ytdTax + sum(after, (t) => t.payeTax || 0);
+    if (ytd.ytdNI != null) payeNI = ytd.ytdNI + sum(after, (t) => t.payeNI || 0);
+    payeFromYtd = true;
   }
   const bizProfits = {}, bizDetail = {};
   for (const b of state.config.businesses) {
@@ -89,7 +125,7 @@ export function taxInputs(state, ty, asOf) {
   const reserveHeld = sum(state.config.accounts.filter((a) => a.type === 'tax_reserve'), (a) => bal[a.id]?.balance || 0);
   const fraction = Math.min(1, Math.max(1 / 366, (daysBetween(s, end) + 1) / (daysBetween(s, e) + 1)));
   return {
-    ty, from: s, to: end, fraction, grossEstimated,
+    ty, from: s, to: end, fraction, grossEstimated, ytdSuspects, payeFromYtd, payeYtdDate: ytd ? effDate(ytd) : null,
     figures: { payeGross, payeTax, payeNI, pension, bizProfits, otherSE, otherTaxable, savings: savingsInt },
     bizDetail, taxPaid: sum(payments, (t) => t.amount) + otherTaxPaid, payments, reserveHeld,
   };

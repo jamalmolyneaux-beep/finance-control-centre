@@ -4,7 +4,7 @@ A mobile-first web app (installable PWA) for personal finances, the monthly budg
 
 - **No build step and no server.** It's plain HTML, CSS and ES modules, so it runs on GitHub Pages as it is.
 - **Your data stays on your device.** It's saved automatically in the browser's IndexedDB, including receipt photos and PDFs. Nothing is sent anywhere. Use **Settings → Your data → Full backup** regularly.
-- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 85 unit tests cover it. The interface only reads from it.
+- **The financial logic is tested first.** `src/engine/` is pure JavaScript with no DOM, and 91 unit tests cover it. The interface only reads from it.
 
 ## Put it on GitHub Pages
 
@@ -63,7 +63,7 @@ sw.js, manifest.webmanifest  offline/PWA support
 - **Opening balances are checkpoints.** A record dated before an account's opening balance still counts for spending, the budget, profit and tax, but doesn't change that account's balance, because the opening figure already includes it.
 - **Transfers** between your own accounts are never income or spending. A transfer to a savings, Trading 212 or ATM account counts against its linked budget line.
 - **ATM.** The £400 a month is a transfer to an ATM account: it counts against the budget's internal-capital line and the internal capital ledger, never as personal spending or an ATM expense. ATM costs paid from a personal account count as capital introduced.
-- **Tax.** Van and ATM P&Ls stay separate. Their *taxable* profits (allowable expenses only; mixed use at its business %; "requires review" excluded) are combined with PAYE gross pay before tax is worked out, so income moves through the bands correctly. Class 4 is charged on combined profits. PAYE tax deducted is credited once. Class 1 NI is shown separately and is never set against Class 4. Tax rules are data in Settings → Tax rules, so a new year is added without code changes.
+- **Tax.** Van and ATM P&Ls stay separate. Their *taxable* profits (allowable expenses only; mixed use at its business %; "requires review" excluded) are combined with PAYE gross pay before tax is worked out, so income moves through the bands correctly. Class 4 is charged on combined profits. Marston (PAYE) pay is treated as fully taxed at source: the estimate is the *extra* tax that business and other income add on top of salary, so PAYE alone or a business loss never creates a reserve. Year-to-date figures from the latest payslip are used as the year's PAYE totals when given. (A setting switches to reconciling against PAYE tax recorded on payslips, for a wrong tax code.) Class 1 NI is shown separately and is never set against Class 4. Tax rules are data in Settings → Tax rules, so a new year is added without code changes.
 
 ## Interpretations to confirm
 

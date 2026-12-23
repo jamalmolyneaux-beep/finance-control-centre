@@ -210,7 +210,7 @@ export function defaultConfig() {
     },
     taxRules: JSON.parse(JSON.stringify(DEFAULT_TAX_RULES)),
     tax: {
-      currentYear: '2026/27', offsetTradingLosses: false, capitalPurchasesDeductible: true, payVoluntaryClass2: false,
+      currentYear: '2026/27', payeSettledAtSource: true, offsetTradingLosses: false, capitalPurchasesDeductible: true, payVoluntaryClass2: false,
       forecastOverrides: {}, // { '2026/27': { payeGross: pence, van: pence, ... } }
     },
     snapshots: { auto: true, graceDays: 3 },

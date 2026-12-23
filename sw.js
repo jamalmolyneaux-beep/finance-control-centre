@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
 // Bump VERSION when releasing so phones pick up the new files.
-const VERSION = 'fcc-v1.7.1';
+const VERSION = 'fcc-v1.8.0';
 const FILES = [
   "./",
   "icons/icon-192.png",

@@ -257,6 +257,18 @@ def run():
             assert 'Deposited\n£4,745.50' in inv and 'Current value\n£4,900.00' in inv and 'Net gain\n+£154.50' in inv, inv
             pg.locator('section.inv', has_text='Trading 212').first.screenshot(path=f'{SHOTS}/12-t212.png')
 
+            # A year-to-date gross typed in the period box is caught and moved
+            pg.click('#fab'); pg.click('.quick >> text=Marston pay')
+            f = pg.locator('.sheet form').last
+            f.locator('[name=date]').fill('2026-12-19'); f.locator('[name=amount]').fill('1912.40'); f.locator('[name=payeGross]').fill('22050')
+            f.locator('button[type=submit]').click()
+            pg.wait_for_selector('.sheet >> text=your gross pay so far this tax year'); pg.click('.sheet [data-yes]')
+            pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000)
+            pg.goto(BASE + '#/tax'); pg.wait_for_selector('h1:has-text("Tax")')
+            t = pg.inner_text('main')
+            assert 'year-to-date figures from your payslip of 19 Dec 2026' in t and 'taxed before you\'re paid' in t, t[:600]
+            assert 'Less tax on Marston pay alone' in t
+
             # Visit every section
             for v in ['overview', 'transactions', 'budget', 'personal', 'debts', 'income', 'businesses', 'biz/van', 'bizexp', 'tax', 'savings', 'atm', 'reports', 'settings', 'settings/budget', 'settings/accounts', 'settings/businesses', 'settings/tax', 'settings/atm', 'settings/data', 'settings/nav', 'settings/fields', 'settings/log', 'setup', 'search']:
                 pg.goto(BASE + '#/' + v); pg.wait_for_timeout(250)

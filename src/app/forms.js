@@ -1,6 +1,6 @@
 // Entry forms for every record type, the budget move sheet and receipt OCR.
 import { app, S, C, today, addTxn, updateTxn, storeFile, E } from './core.js';
-import { esc, money, field, readForm, openSheet, closeSheet, toast, toPoundsStr } from './ui.js';
+import { esc, money, field, readForm, openSheet, closeSheet, toast, toPoundsStr, confirmDialog } from './ui.js';
 import { offerSaveToPhotos } from './evidence.js';
 
 const live = (list) => list.filter((x) => !x.archived);
@@ -53,10 +53,13 @@ const DEFS = {
     { name: 'date', label: 'Payment date', type: 'date', required: true },
     { name: 'payPeriod', label: 'Pay period', hint: 'e.g. November 2026 or week 34' },
     { name: 'amount', label: 'Net pay received', type: 'money', required: true, hint: 'Your take-home pay, as it arrives in your account.' },
-    { name: 'payeGross', label: 'Gross taxable pay', type: 'money', hint: 'From your payslip. Used for the tax estimate. If left blank, net + tax + NI is used and flagged.' },
-    { name: 'payeTax', label: 'PAYE Income Tax deducted', type: 'money' },
-    { name: 'payeNI', label: 'Employee National Insurance deducted', type: 'money' },
+    { name: 'payeGross', label: 'Gross pay for this pay period', type: 'money', hint: 'This payslip only, not the year-to-date total. If left blank, take-home + tax + NI is used.' },
+    { name: 'payeTax', label: 'Income Tax taken this period', type: 'money' },
+    { name: 'payeNI', label: 'National Insurance taken this period', type: 'money' },
     { name: 'pension', label: 'Pension contribution', type: 'money' },
+    { name: 'ytdGross', label: 'Gross pay so far this tax year', type: 'money', group: 'more', groupLabel: 'Year-to-date figures from this payslip (recommended)', hint: 'Usually labelled “Gross to date” or “Taxable pay to date”. The app uses these as your Marston totals for the year.' },
+    { name: 'ytdTax', label: 'Tax paid so far this tax year', type: 'money', group: 'more' },
+    { name: 'ytdNI', label: 'National Insurance paid so far this tax year', type: 'money', group: 'more' },
     { name: 'accountId', label: 'Paid into', type: 'select', options: personalAccs(), required: true },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
@@ -235,7 +238,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
     const showFiles = ['expense', 'biz_expense', 'paye', 'lime', 'biz_income', 'income', 'tax_payment'].includes(type);
     form.innerHTML = `<div class="errs" role="alert"></div>
       ${main.map((f) => field(f, d[f.name]) + (f.suggest ? '<button type="button" class="btn sm" data-suggest>Suggest tax set-aside</button><div class="suggest-out muted"></div>' : '')).join('')}
-      ${more.length ? `<details class="more"><summary>Optional breakdown</summary>${more.map((f) => field(f, d[f.name])).join('')}</details>` : ''}
+      ${more.length ? `<details class="more"${more.some((f) => d[f.name] != null && d[f.name] !== '') ? ' open' : ''}><summary>${esc(more[0].groupLabel || 'Optional breakdown')}</summary>${more.map((f) => field(f, d[f.name])).join('')}</details>` : ''}
       ${customFields(FORM_KIND[type], d)}
       ${showFiles && !existing ? `<div class="fld"><label>Evidence <span class="opt">optional</span></label>
         <input type="file" name="__files" accept="image/*,application/pdf" multiple data-type="file">
@@ -311,6 +314,12 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
     const fi = form.querySelector('[name=__files]');
     pendingFiles = fi ? [...fi.files] : [];
     delete values.__files; delete values.__note;
+    // A period gross far above what the payslip adds up to is probably the year-to-date total.
+    if (type === 'paye' && values.payeGross != null && values.amount > 0 && values.ytdGross == null
+      && values.payeGross > 2.5 * (values.amount + (values.payeTax || 0) + (values.payeNI || 0) + (values.pension || 0))) {
+      const move = await confirmDialog(`Is ${E.fmtMoney(values.payeGross)} your gross pay so far this tax year?`, { ok: 'Yes, it’s year to date', detail: `It's much more than this payslip adds up to (${E.fmtMoney(values.amount + (values.payeTax || 0) + (values.payeNI || 0) + (values.pension || 0))}). Choose “Yes” to save it as the year-to-date figure instead, or Cancel to keep it as this period's gross.` });
+      if (move) { values.ytdGross = values.payeGross; values.payeGross = null; }
+    }
     const data = formToTxn(type, values, existing ? txnToForm(existing) : d);
     delete data.b_moves; delete data.b_retrievals; delete data.b_street; if (type === 'debt_balance') delete data.owed;
     const btn = form.querySelector('[type=submit]'); btn.disabled = true;
