@@ -216,7 +216,7 @@ dl.kv.compact{font-size:13.5px}
 .confirm-row{border-bottom:1px solid var(--line);padding:8px 0}
 
 #toast{position:fixed;left:50%;bottom:calc(140px + var(--safe-b));transform:translate(-50%,20px);background:#101418;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:all .2s;z-index:60;max-width:90vw}
-#toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--neg)}#toast.ok{background:#0f7a43}
+#toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--neg)}#toast.ok{background:#0f7a43}#toast.warn{background:#8a5a00}
 .lock{position:fixed;inset:0;z-index:100;background:#101418;color:#fff;display:grid;place-items:center;padding:20px}
 .lock form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
 .lock h1{font-size:28px}.lock input{height:52px;border-radius:12px;border:0;padding:0 14px;font-size:20px}

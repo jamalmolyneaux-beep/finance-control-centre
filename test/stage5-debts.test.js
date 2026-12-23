@@ -147,3 +147,19 @@ test('a balance update then a repayment on the same day: the repayment counts (r
   add(s, { kind: 'valuation', date: '2026-12-23', accountId: 'acc_od', amount: -p(690) });
   assert.equal(E.debtSummary(s, '2026-12-23').totalOwed, p(690));
 });
+
+test('debts: Natwest overdraft — balance entered £526.85, then £50 repayment = £476.85, and the card says so', () => {
+  const s = newState('2026-11-01');
+  s.config.accounts.push({ id: 'acc_nw', name: 'Natwest', type: 'debt', debtType: 'overdraft', owner: 'personal', archived: false });
+  add(s, { kind: 'opening', date: '2026-12-17', accountId: 'acc_nw', amount: -p(600) });
+  add(s, { kind: 'valuation', date: '2026-12-23', accountId: 'acc_nw', amount: -p(526.85) });
+  let x = E.debtSummary(s, '2026-12-23').debts.find((d) => d.account.id === 'acc_nw');
+  assert.equal(x.owed, p(526.85)); assert.equal(x.lastEntered.owed, p(526.85)); assert.equal(x.changeSinceEntered, 0);
+  transfer(s, '2026-12-23', 'acc_current', 'acc_nw', 50);
+  x = E.debtSummary(s, '2026-12-23').debts.find((d) => d.account.id === 'acc_nw');
+  assert.equal(x.owed, p(476.85)); assert.equal(x.changeSinceEntered, -p(50));
+  transfer(s, '2026-12-28', 'acc_current', 'acc_nw', 26.85);
+  assert.equal(E.debtSummary(s, '2026-12-31').debts.find((d) => d.account.id === 'acc_nw').owed, p(450));
+  add(s, { kind: 'valuation', date: '2026-12-30', accountId: 'acc_nw', amount: -p(455) }); // newer update is the new state
+  assert.equal(E.debtSummary(s, '2026-12-31').debts.find((d) => d.account.id === 'acc_nw').owed, p(455));
+});

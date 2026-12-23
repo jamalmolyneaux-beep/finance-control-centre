@@ -152,7 +152,7 @@ function effects(t) {
   }
 }
 
-function ordered(state) {
+export function ordered(state) {
   return live(state).slice().sort((a, b) => {
     const da = effDate(a), db = effDate(b);
     if (da !== db) return da < db ? -1 : 1;

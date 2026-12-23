@@ -226,6 +226,15 @@ def run():
             tracked_fill(f.locator('[name=date]'), '2026-12-10'); tracked_fill(f.locator('[name=amount]'), '50'); f.locator('button[type=submit]').click()
             pg.wait_for_selector('.sheet-wrap', state='detached', timeout=10000); pg.wait_for_timeout(300)
             assert '£1,050.00' in pg.locator('section.debt').first.inner_text(), 'same-day repayment after a balance update counts'
+            # Update the balance, then repay with the default (today's) date: the repayment must come off
+            pg.click('[data-act=debt-balance]'); f = pg.locator('.sheet form').last
+            tracked_fill(f.locator('[name=owed]'), '526.85'); submit(pg, f.locator('button[type=submit]'))
+            assert '£526.85' in pg.locator('section.debt').first.inner_text(), 'balance update today'
+            pg.click('[data-act=debt-pay]'); f = pg.locator('.sheet form').last
+            tracked_fill(f.locator('[name=amount]'), '50'); submit(pg, f.locator('button[type=submit]'))
+            assert '£476.85' in pg.locator('section.debt').first.inner_text(), 'repayment after a balance update comes off it'
+            assert 'since then −£50.00' in pg.locator('section.debt').first.inner_text(), 'card shows the change since the balance entered'
+            pg.screenshot(path=f'{SHOTS}/08b-debt-card.png', full_page=True)
 
             # Spending moves the budget by itself; overspending can be covered by moving money
             pg.goto(BASE + '#/budget'); pg.wait_for_selector('.hero')

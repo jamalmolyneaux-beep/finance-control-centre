@@ -22,6 +22,7 @@ export function debts() {
         ${stat('Monthly payment', x.payment ? money(x.payment) : 'Not set', { sub: x.paymentDay ? `Due on day ${x.paymentDay}` : '' })}
         ${stat('Paid off by', x.owed === 0 ? 'Paid off' : x.payoffMonth ? esc(E.monthLabel(x.payoffMonth)) : x.payment ? 'Never at this payment' : 'Set a payment', { tag: x.owed && x.payoffMonth ? 'Estimate' : '', sub: x.owed && x.interestToPayoff != null ? `About ${money(x.interestToPayoff)} more interest` : '' })}
         ${stat('This month', money(x.thisMonth.repaid), { sub: `repaid · ${money(x.thisMonth.borrowed)} new spending · ${money(x.thisMonth.interest)} interest` })}</div>
+      ${x.lastEntered ? `<p class="muted small">Balance you entered: <b>${money(x.lastEntered.owed)}</b> on ${esc(E.fmtDate(x.lastEntered.date))}${x.changeSinceEntered ? ` · since then ${x.changeSinceEntered < 0 ? '−' : '+'}${money(Math.abs(x.changeSinceEntered))}` : ' · nothing recorded since'}</p>` : ''}
       ${x.limit ? progress(x.owed, x.limit, { cls: 'spend', over: x.owed > x.limit }) : ''}
       ${x.inCredit ? `<p class="note">This account is ${money(x.inCredit)} in credit.</p>` : ''}
       ${x.flags.map((f) => `<p class="note warn">${esc(f)}</p>`).join('')}

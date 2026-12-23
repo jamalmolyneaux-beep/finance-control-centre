@@ -136,7 +136,12 @@ function debtPay(id) {
   }
   const d = debtAcc(id);
   return openForm('transfer', { preset: { fromAccountId: curAcc(), toAccountId: d.id, amount: d.payment || null, description: `Repayment – ${d.name}` }, title: `Repayment – ${d.name}`,
-    onSaved: () => { const x = E.debtSummary(S(), today()).debts.find((y) => y.account.id === d.id); if (x) toast(`${d.name}: ${E.fmtMoney(x.owed)} now owed`, 'ok'); } });
+    onSaved: (t) => {
+      const x = E.debtSummary(S(), today()).debts.find((y) => y.account.id === d.id);
+      if (!x) return;
+      if (t && x.lastEntered && t.date < x.lastEntered.date) toast(`This repayment is dated before the balance you entered on ${E.fmtDate(x.lastEntered.date)}, so it's treated as already in that balance. Edit its date if it came off after.`, 'warn');
+      else toast(`${d.name}: ${E.fmtMoney(x.owed)} now owed`, 'ok');
+    } });
 }
 
 // ---------- event delegation ----------
@@ -358,6 +363,15 @@ async function boot() {
   const made = await runAutoSnapshots();
   render();
   if (made) toast(`${made} snapshot${made > 1 ? 's' : ''} saved for completed periods`, 'ok');
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // When a new version takes over, reload once so you're never left on old code.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded && !document.querySelector('.sheet, dialog[open]')) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => {
+      r.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 }
 boot();

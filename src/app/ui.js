@@ -107,7 +107,7 @@ export function toast(msg, kind = '') {
   let el = $('#toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.textContent = msg; el.className = 'show ' + kind;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.className = ''), 3200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.className = ''), msg.length > 80 ? 8000 : 3200);
 }
 
 // ---------- visual pieces ----------

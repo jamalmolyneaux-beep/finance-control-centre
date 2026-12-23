@@ -7,7 +7,7 @@
 import { sum, monthOf, addMonths, monthEnd, fmtMoney } from './util.js';
 
 const ordinal = (n) => n + ([11, 12, 13].includes(n % 100) ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
-import { live, effDate, balances, getAccount } from './ledger.js';
+import { live, effDate, balances, getAccount, ordered } from './ledger.js';
 
 export const DEBT_TYPES = {
   credit_card: 'Credit card', loan: 'Personal loan', overdraft: 'Overdraft', bnpl: 'Buy now, pay later',
@@ -40,6 +40,17 @@ export function debtActivity(state, accountId, from, to) {
   return { repaid, repaidFromOwnMoney: sum(L.filter((t) => t.kind === 'transfer' && t.toAccountId === accountId && isPersonalSource(t.fromAccountId)), (t) => t.amount), borrowed, interest, refunds };
 }
 
+// The balance you last entered for a debt (starting balance or "Update balance") and what has changed since.
+// Records are taken in date order; on the same day, in the order you entered them.
+export function lastBalanceEntry(state, accountId, asOf) {
+  let anchor = null;
+  for (const t of ordered(state)) {
+    if (effDate(t) > asOf) break;
+    if ((t.kind === 'opening' || t.kind === 'valuation') && t.accountId === accountId) anchor = t;
+  }
+  return anchor ? { owed: Math.max(0, -anchor.amount), date: effDate(anchor), id: anchor.id, createdAt: anchor.createdAt } : null;
+}
+
 export function debtSummary(state, asOf, { includeArchived = false } = {}) {
   const bal = balances(state, asOf);
   const m = monthOf(asOf);
@@ -49,6 +60,7 @@ export function debtSummary(state, asOf, { includeArchived = false } = {}) {
     const owed = Math.max(0, -b);
     const inCredit = Math.max(0, b);
     const month = debtActivity(state, a.id, m + '-01', monthEnd(m));
+    const last = lastBalanceEntry(state, a.id, asOf);
     const payment = a.payment || 0;
     const n = payoffMonths(owed, payment, a.rate);
     const monthlyInterest = Math.round((owed * (a.rate || 0)) / 100 / 12);
@@ -61,6 +73,7 @@ export function debtSummary(state, asOf, { includeArchived = false } = {}) {
       rate: a.rate ?? null, payment, paymentDay: a.paymentDay || null, monthlyInterest,
       payoffMonths: n === null ? null : Math.ceil(n), payoffMonth: n === null || owed === 0 ? null : addMonths(m, Math.ceil(n)),
       interestToPayoff: n === null ? null : Math.max(0, Math.round(n * payment - owed)), thisMonth: month, flags,
+      lastEntered: last, changeSinceEntered: last ? owed - last.owed : null,
     };
   });
   const active = debts.filter((d) => d.owed > 0);

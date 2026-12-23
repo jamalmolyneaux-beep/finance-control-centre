@@ -1,6 +1,6 @@
-// Offline support: serve the app shell from cache, refresh it in the background.
+// Offline support: always fetch the latest app when online; fall back to the saved copy offline.
 // Bump VERSION when releasing so phones pick up the new files.
-const VERSION = 'fcc-v1.8.1';
+const VERSION = 'fcc-v1.9.0';
 const FILES = [
   "./",
   "icons/icon-192.png",
@@ -58,8 +58,12 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   e.respondWith(caches.open(VERSION).then(async (c) => {
-    const hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || net;
+    const offline = () => c.match(e.request, { ignoreSearch: true });
+    const timeout = new Promise((res) => setTimeout(res, 4000));
+    const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    // Network first; if it's slow (> 4s) or fails, use the saved copy.
+    const r = await Promise.race([net.catch(() => null), timeout.then(() => null)]);
+    if (r) return r;
+    return (await offline()) || net;
   }));
 });
