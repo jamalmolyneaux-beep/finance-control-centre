@@ -203,7 +203,7 @@ def run():
             pg.click('[data-act=debt-charge]'); f = pg.locator('.sheet form').last
             tracked_fill(f.locator('[name=date]'), '2026-12-06'); tracked_fill(f.locator('[name=amount]'), '22.50'); submit(pg, f.locator('button[type=submit]'))
             assert '£1,122.50' in pg.inner_text('main'), 'interest increases owed'
-            pg.click('[data-act=debt-balance]'); f = pg.locator('.sheet form').last
+            pg.click('[data-act=debt-balance]'); pg.wait_for_selector('.sheet form [name=owed]'); pg.wait_for_timeout(400); f = pg.locator('.sheet form').last
             tracked_fill(f.locator('[name=date]'), '2026-12-07'); tracked_fill(f.locator('[name=owed]'), '1150'); submit(pg, f.locator('button[type=submit]'))
             assert '£1,150.00' in pg.inner_text('main'), 'statement balance sets owed'
             pg.screenshot(path=f'{SHOTS}/08-debts.png', full_page=True)
@@ -211,8 +211,10 @@ def run():
             tracked_fill(f.locator('[name=name]'), 'Barclaycard Platinum'); submit(pg, f.locator('button.primary'))
             assert 'Barclaycard Platinum' in pg.inner_text('main')
             # a debt with no activity can be deleted; one with activity is archived instead
-            pg.click('main [data-act=debt-add] >> nth=0'); f = pg.locator('.sheet form').last
-            tracked_fill(f.locator('[name=name]'), 'Test loan'); tracked_fill(f.locator('[name=owed]'), '500'); submit(pg, f.locator('button.primary'))
+            pg.click('main [data-act=debt-add] >> nth=0'); pg.wait_for_selector('.sheet form [name=owed]'); pg.wait_for_timeout(400); f = pg.locator('.sheet form').last
+            tracked_fill(f.locator('[name=name]'), 'Test loan'); pg.wait_for_timeout(200); tracked_fill(f.locator('[name=owed]'), '500'); pg.wait_for_timeout(200)
+            if f.locator('[name=owed]').input_value() != '500.00' and f.locator('[name=owed]').input_value() != '500': tracked_fill(f.locator('[name=owed]'), '500')
+            submit(pg, f.locator('button.primary'))
             pg.locator('section.debt', has_text='Test loan').locator('[data-act=debt-edit]').dispatch_event('click'); pg.wait_for_timeout(300)
             pg.locator('.sheet [data-danger]').last.click(); pg.wait_for_timeout(200)
             pg.locator('.sheet [data-yes]').last.click(); pg.wait_for_timeout(500)
