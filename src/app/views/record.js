@@ -36,7 +36,7 @@ export function txnList(txns, { emptyMsg = 'Nothing recorded yet.', limit = 200 
 
 const label = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
 const HIDE = new Set(['id', 'kind', 'history', 'attachments', 'createdAt', 'updatedAt', 'voided', 'lines', 'custom']);
-const MONEY = new Set(['amount', 'ytdGross', 'ytdTax', 'ytdNI', 'payeGross', 'payeTax', 'payeNI', 'pension', 'fees', 'costSetAside', 'taxSetAside', 'personalAvailable', 'revenueToDate', 'expensesToDate', 'otherTaxPaid', 'outstandingIncome', 'outstandingExpenses', 'assets', 'liabilities']);
+const MONEY = new Set(['amount', 'vanRental', 'ytdGross', 'ytdTax', 'ytdNI', 'payeGross', 'payeTax', 'payeNI', 'pension', 'fees', 'costSetAside', 'taxSetAside', 'personalAvailable', 'revenueToDate', 'expensesToDate', 'otherTaxPaid', 'outstandingIncome', 'outstandingExpenses', 'assets', 'liabilities']);
 
 function fmtVal(k, v) {
   if (v === null || v === undefined || v === '') return '—';

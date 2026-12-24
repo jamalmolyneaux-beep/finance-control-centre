@@ -202,7 +202,7 @@ export function income() {
   const bizInc = (id) => L.filter((x) => x.kind === 'biz_income' && x.businessId === id);
   const other = L.filter((x) => x.kind === 'income' && x.classification !== 'paye');
   const tabs = [['all', 'All'], ['paye', 'Marston'], ...C().businesses.filter((b) => !b.archived).map((b) => [b.id, b.name]), ['other', 'Other']];
-  const sumA = (a) => a.reduce((s, x) => s + x.amount + (x.fees || 0), 0);
+  const sumA = (a) => a.reduce((s, x) => s + E.grossOf(x), 0);
   const tab = ui.incomeTab;
   let list = L.filter((x) => x.kind === 'income' || x.kind === 'biz_income');
   if (tab === 'paye') list = paye; else if (tab === 'other') list = other; else if (tab !== 'all') list = bizInc(tab);
@@ -212,6 +212,7 @@ export function income() {
     ${card(`Income by source – ${plabel}`, barChart(rows.map(([l, v]) => ({ label: l, values: [{ v, cls: 'c-rev' }] }))))}
     <div class="toolbar">${seg('incomeTab', tab, tabs)}</div><div class="row-btns left">${addFor}</div>
     ${tab === 'paye' ? `<div class="stats">${stat('Net received', money(paye.reduce((s, x) => s + x.amount, 0)))}${stat('Gross taxable pay', money(paye.reduce((s, x) => s + (x.payeGross ?? 0), 0)))}${stat('PAYE tax deducted', money(paye.reduce((s, x) => s + (x.payeTax || 0), 0)))}${stat('Employee NI', money(paye.reduce((s, x) => s + (x.payeNI || 0), 0)))}${stat('Pension', money(paye.reduce((s, x) => s + (x.pension || 0), 0)))}</div>` : ''}
+    ${tab === 'van' || tab === 'all' ? (() => { const l = E.limeSummary(S(), from, to); return l.payments ? `<div class="stats">${stat('Lime earnings', money(l.earned), { sub: 'Before van rental' })}${stat('Van rental', money(l.rental), { sub: 'Taken by Lime' })}${stat('Lime paid to you', money(l.paid), { cls: 'key' })}</div>` : ''; })() : ''}
     ${tab === 'other' ? `<p class="muted small">Transfers between your own accounts are never counted as income. Records marked "requires review" are excluded until classified.</p>` : ''}
     ${txnList(list, { emptyMsg: 'No income recorded in this period.' })}`;
 }

@@ -131,6 +131,7 @@ export function defaultConfig() {
           { id: 'other_van', name: 'Other van work' },
         ],
         releaseToPersonal: true,
+        weeklyRental: null, rentalDeductedByLime: true,
         expenseCategories: [
           ['van_rental', 'Van rental', 'allowable'], ['van_insurance', 'Van insurance', 'allowable'], ['fuel', 'Fuel', 'allowable'],
           ['road_charges', 'ULEZ / congestion / road charges', 'allowable'], ['parking', 'Parking', 'allowable'],

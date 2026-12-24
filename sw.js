@@ -1,6 +1,6 @@
 // Offline support: always fetch the latest app when online; fall back to the saved copy offline.
 // Bump VERSION when releasing so phones pick up the new files.
-const VERSION = 'fcc-v1.9.0';
+const VERSION = 'fcc-v1.10.0';
 const FILES = [
   "./",
   "icons/icon-192.png",

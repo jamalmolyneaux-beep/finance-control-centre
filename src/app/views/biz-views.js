@@ -7,6 +7,13 @@ import { txnList } from './record.js';
 const live = () => E.live(S());
 const nameIn = (list, id) => (list || []).find((x) => x.id === id)?.name || (id === 'unspecified' ? 'Not specified' : id);
 
+const limeCard = (from, to, plabel) => {
+  const l = E.limeSummary(S(), from, to);
+  if (!l.payments) return '';
+  return card(`Lime payments – ${esc(plabel)}`, `<div class="stats">${stat('Lime earnings', money(l.earned), { sub: 'Before van rental' })}${stat('Van rental', money(l.rental), { sub: 'Taken by Lime' })}${stat('Paid to you', money(l.paid), { cls: 'key', sub: `${l.payments} payment${l.payments > 1 ? 's' : ''}` })}</div>
+    <p class="muted small">Lime pays you after taking the weekly van rental. The full earnings count as Van revenue and the rental as a Van expense (Van rental), so profit and tax aren't understated.</p>`);
+};
+
 export function businesses() {
   const [from, to, plabel] = periodRange(ui.period === 'ty' ? 'ty' : 'month');
   const list = C().businesses.filter((b) => !b.archived);
@@ -35,12 +42,13 @@ export function bizDashboard(bizId) {
   const cash = C().accounts.filter((a) => a.owner === b.id).reduce((s, a) => s + (bal[a.id]?.balance || 0), 0);
   const recs = live().filter((x) => x.businessId === b.id && (x.kind === 'biz_income' || x.kind === 'biz_expense') && E.effDate(x) >= from && E.effDate(x) <= to);
   const isVan = b.id === 'van';
-  return pageHead(b.name, (isVan ? addBtn('lime', 'Lime week') : '') + addBtn('biz_income', 'Income', { businessId: b.id }) + addBtn('biz_expense', 'Expense', { businessId: b.id }), esc(b.description || '')) +
+  return pageHead(b.name, (isVan ? addBtn('lime', 'Lime week') + '<button class="btn sm primary" data-act="van-rent">+ Van rental</button>' : '') + addBtn('biz_income', 'Income', { businessId: b.id }) + addBtn('biz_expense', 'Expense', { businessId: b.id }), esc(b.description || '')) +
     `<div class="toolbar">${seg('bizPeriod', ui.bizPeriod, [['week', '7 days'], ['month', 'Month'], ['ty', 'Tax year']])}${ui.bizPeriod === 'month' ? monthPicker(ui.month) : ''}</div>
     <div class="stats">${stat('Revenue', money(pl.revenue), { sub: esc(plabel) })}${stat('Expenses', money(pl.expenses))}${stat('Net business profit', money(pl.profit), { cls: signCls(pl.profit) + ' key' })}${stat('Profit margin', pl.margin != null ? pl.margin + '%' : '—')}${stat('Business cash', money(cash), { sub: 'Not personal money' })}</div>
+    ${isVan ? limeCard(from, to, plabel) : ''}
     ${card('Revenue by client or platform', barChart(Object.entries(pl.byClient).map(([k, v]) => ({ label: nameIn(b.clients, k), values: [{ v, cls: 'c-rev' }] }))))}
     ${card('Revenue by work type', barChart(Object.entries(pl.byWorkType).map(([k, v]) => ({ label: nameIn(b.workTypes, k), values: [{ v, cls: 'c-rev' }] }))))}
-    ${card('Operating costs by category', barChart(Object.entries(pl.byCategory).sort((a, c) => c[1] - a[1]).map(([k, v]) => ({ label: nameIn(b.expenseCategories, k), values: [{ v, cls: 'c-exp' }] }))) + (pl.fees ? `<p class="muted small">Plus ${money(pl.fees)} platform fees deducted from payments.</p>` : ''))}
+    ${card('Operating costs by category', barChart(Object.entries(pl.byCategory).sort((a, c) => c[1] - a[1]).map(([k, v]) => ({ label: nameIn(b.expenseCategories, k), values: [{ v, cls: 'c-exp' }] }))) + (pl.rentalDeducted ? `<p class="muted small">Van rental includes ${money(pl.rentalDeducted)} deducted by Lime before paying you.</p>` : '') + (pl.fees ? `<p class="muted small">Plus ${money(pl.fees)} platform fees deducted from payments.</p>` : ''))}
     ${card('Weekly performance', barChart(weeks.map((w) => ({ label: 'w/e ' + E.fmtDate(w.key).replace(/ \d{4}$/, ''), values: [{ v: w.revenue, cls: 'c-rev' }, { v: w.expenses, cls: 'c-exp' }, { v: w.profit, cls: 'c-prof' }] })), { legend: [['c-rev', 'Revenue'], ['c-exp', 'Expenses'], ['c-prof', 'Profit']] }))}
     ${card('Monthly performance', barChart(months.map((w) => ({ label: E.monthLabel(w.key), values: [{ v: w.revenue, cls: 'c-rev' }, { v: w.expenses, cls: 'c-exp' }, { v: w.profit, cls: 'c-prof' }] })), { legend: [['c-rev', 'Revenue'], ['c-exp', 'Expenses'], ['c-prof', 'Profit']] }))}
     ${card(`Tax year ${E.taxYearOf(t)} to date`, `<div class="stats">${stat('Revenue', money(tyPl.revenue))}${stat('Cash-flow expenses', money(tyPl.expenses))}${stat('Tax-deductible expenses', money(tyPl.deductible), { tag: 'Estimate' })}${stat('Taxable profit', money(tyPl.taxableProfit), { tag: 'Estimate' })}</div>

@@ -21,7 +21,7 @@ export function describeTxn(state, t) {
       const wt = findIn(biz?.workTypes, t.workType)?.name;
       const cl = findIn(biz?.clients, t.clientId)?.name;
       title = [cl, wt].filter(Boolean).join(' – ') || `${biz?.name || ''} income`;
-      sub = [biz?.name, t.weekEnding ? `week ending ${fmtDate(t.weekEnding)}` : '', t.description].filter(Boolean).join(' · ');
+      sub = [biz?.name, t.weekEnding ? `week ending ${fmtDate(t.weekEnding)}` : '', t.vanRental ? `paid after ${fmtMoney(t.vanRental)} van rental (earned ${fmtMoney(t.amount + (t.fees || 0) + t.vanRental)})` : '', t.description].filter(Boolean).join(' · ');
       break;
     }
     case 'expense': {

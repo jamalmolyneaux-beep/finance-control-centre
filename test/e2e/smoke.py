@@ -85,11 +85,19 @@ def run():
             pg.click('#fab'); pg.click('.quick >> text=Lime weekly payment')
             f = pg.locator('.sheet form').last
             tracked_fill(f.locator('[name=date]'), '2026-12-04'); f.locator('[name=weekEnding]').fill('2026-11-30'); tracked_fill(f.locator('[name=amount]'), '512.75')
+            tracked_fill(f.locator('[name=vanRental]'), '250'); f.locator('[name=vanRental]').dispatch_event('input')
+            assert 'Lime earnings £762.75 − van rental £250.00 = £512.75 paid to you' in f.locator('.lime-sum').inner_text().replace('\n', ' '), 'Lime summary shows rental deduction'
             f.locator('[name=costSetAside]').fill('60')
             f.locator('[data-suggest]').click(); pg.wait_for_timeout(200)
             sug = f.locator('[name=taxSetAside]').input_value()
             assert float(sug) > 0, 'tax set-aside suggestion should be positive'
             f.locator('button[type=submit]').click(); pg.wait_for_selector('.sheet-wrap', state='detached'); pg.wait_for_timeout(300)
+            pg.goto(BASE + '#/biz/van'); pg.wait_for_timeout(400)
+            if 'Lime payments' not in pg.inner_text('main'):
+                pg.locator('[data-k=bizPeriod][data-v=ty], button:has-text("Tax year")').first.click(); pg.wait_for_timeout(300)
+            txt = pg.inner_text('main')
+            assert 'Lime payments' in txt and '£762.75' in txt and '£250.00' in txt and '£512.75' in txt and 'Taken by Lime' in txt, 'Van page shows Lime earnings, rental and paid'
+            pg.screenshot(path=f'{SHOTS}/02b-van-lime.png', full_page=True)
 
             # Business expense with a receipt image
             pg.goto(BASE + '#/bizexp'); pg.wait_for_selector('h1:has-text("Business Expenses")')

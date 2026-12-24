@@ -66,6 +66,7 @@ export function validateTxn(state, t) {
       if (!getBiz(state, t.businessId)) e.push('Business is required.');
       acc(t.accountId, 'Receiving account');
       if ((t.costSetAside || 0) + (t.taxSetAside || 0) > Math.max(0, t.amount)) e.push('Set-asides cannot exceed the amount received.');
+      if ((t.vanRental || 0) < 0 || (t.fees || 0) < 0) e.push('Deductions cannot be negative.');
       break;
     case 'expense': acc(t.accountId, 'Payment account'); break;
     case 'biz_expense':
@@ -86,6 +87,11 @@ export function validateTxn(state, t) {
 }
 
 // ---------- personal money made available by an income record ----------
+// Business income can arrive after deductions: platform fees, or the weekly van rental Lime takes before paying.
+// amount = what reached the account; gross = what was earned (the business revenue).
+export const deductedOf = (t) => (t.fees || 0) + (t.vanRental || 0);
+export const grossOf = (t) => t.amount + deductedOf(t);
+
 export function personalAvailable(state, t) {
   if (!t || t.voided) return 0;
   if (t.kind === 'income') {

@@ -1,6 +1,6 @@
 // Business management accounts (each business separately) and the ATM internal ledger.
 import { sum, monthOf, monthEnd, pctOf, monthsBetween, addDays } from './util.js';
-import { live, effDate, getAccount, getBiz, balances } from './ledger.js';
+import { live, effDate, getAccount, getBiz, balances, grossOf, deductedOf } from './ledger.js';
 import { startMonth } from './budget.js';
 
 export function deductibleAmount(state, t) {
@@ -21,9 +21,10 @@ export function businessPL(state, bizId, from, to, { basis = 'management', taxYe
   const inc = L.filter((t) => t.kind === 'biz_income' && t.businessId === bizId && inRange(t));
   const exp = L.filter((t) => t.kind === 'biz_expense' && t.businessId === bizId && inRange(t));
   const fees = sum(inc, (t) => t.fees || 0);
-  let revenue = sum(inc, (t) => t.amount + (t.fees || 0));
-  let expenses = sum(exp, (t) => t.amount) + fees;
-  let deductible = sum(exp, (t) => deductibleAmount(state, t)) + fees;
+  const rentalDeducted = sum(inc, (t) => t.vanRental || 0); // van rental taken by Lime before paying: an allowable cost
+  let revenue = sum(inc, grossOf);
+  let expenses = sum(exp, (t) => t.amount) + fees + rentalDeducted;
+  let deductible = sum(exp, (t) => deductibleAmount(state, t)) + fees + rentalDeducted;
   let openingRevenue = 0, openingExpenses = 0;
   if (taxYear) {
     for (const o of L.filter((t) => t.kind === 'opening_business' && t.businessId === bizId && t.taxYear === taxYear)) {
@@ -35,14 +36,14 @@ export function businessPL(state, bizId, from, to, { basis = 'management', taxYe
   const by = (arr, key, val) => arr.reduce((o, t) => { const k = key(t) || 'unspecified'; o[k] = (o[k] || 0) + val(t); return o; }, {});
   const profit = revenue - expenses;
   return {
-    bizId, from, to, revenue, expenses, profit, fees, deductible, taxableProfit: revenue - deductible,
+    bizId, from, to, revenue, expenses, profit, fees, rentalDeducted, deductible, taxableProfit: revenue - deductible,
     openingRevenue, openingExpenses,
     margin: revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : null,
     nonDeductible: expenses - deductible, reviewCount: review.length, reviewAmount: sum(review, (t) => t.amount),
     missingEvidence: exp.filter((t) => !(t.attachments || []).length).length,
-    byClient: by(inc, (t) => t.clientId, (t) => t.amount + (t.fees || 0)),
-    byWorkType: by(inc, (t) => t.workType, (t) => t.amount + (t.fees || 0)),
-    byCategory: by(exp, (t) => t.categoryId, (t) => t.amount),
+    byClient: by(inc, (t) => t.clientId, grossOf),
+    byWorkType: by(inc, (t) => t.workType, grossOf),
+    byCategory: (() => { const c = by(exp, (t) => t.categoryId, (t) => t.amount); if (rentalDeducted) c.van_rental = (c.van_rental || 0) + rentalDeducted; return c; })(),
     incomeCount: inc.length, expenseCount: exp.length,
   };
 }
@@ -51,6 +52,12 @@ const weekEndingOf = (d) => { // Sunday ending the week containing d
   const day = new Date(d + 'T00:00:00Z').getUTCDay();
   return addDays(d, (7 - day) % 7);
 };
+
+// Lime weekly payments: earned, van rental Lime kept, and what was paid to you.
+export function limeSummary(state, from, to) {
+  const L = live(state).filter((t) => t.kind === 'biz_income' && t.workType === 'lime_weekly' && effDate(t) >= from && effDate(t) <= to);
+  return { payments: L.length, earned: sum(L, grossOf), rental: sum(L, (t) => t.vanRental || 0), paid: sum(L, (t) => t.amount), fees: sum(L, (t) => t.fees || 0) };
+}
 
 export function businessSeries(state, bizId, granularity, from, to) {
   const L = live(state);
@@ -62,7 +69,7 @@ export function businessSeries(state, bizId, granularity, from, to) {
     if (t.businessId !== bizId) continue;
     const d = t.kind === 'biz_income' ? effDate(t) : t.date;
     if (d < from || d > to) continue;
-    if (t.kind === 'biz_income') { const r = row(keyOf(t)); r.revenue += t.amount + (t.fees || 0); r.expenses += t.fees || 0; }
+    if (t.kind === 'biz_income') { const r = row(keyOf(t)); r.revenue += grossOf(t); r.expenses += deductedOf(t); }
     if (t.kind === 'biz_expense') row(keyOf(t)).expenses += t.amount;
   }
   return Object.values(rows).map((r) => ({ ...r, profit: r.revenue - r.expenses })).sort((a, b) => (a.key < b.key ? -1 : 1));
@@ -110,7 +117,7 @@ export function atmLedger(state, asOf) {
     else if (t.kind === 'biz_expense' && t.businessId === a.businessId && isPersonal(t.accountId)) events.push({ date: effDate(t), type: 'capital_in', amount: t.amount, ref: t.id, note: 'ATM expense paid from personal funds' });
     else if (t.kind === 'biz_income' && t.businessId === a.businessId && isPersonal(t.accountId) && t.amount > 0) events.push({ date: effDate(t), type: 'capital_out', amount: t.amount, ref: t.id, note: 'ATM income received into a personal account' });
     if (t.kind === 'biz_income' && t.businessId === a.businessId && t.workType === 'funded_payout') {
-      events.push({ date: effDate(t), type: 'entitlement', source: 'payout', amount: pctOf(t.amount + (t.fees || 0), a.operatorPayoutPct), ref: t.id });
+      events.push({ date: effDate(t), type: 'entitlement', source: 'payout', amount: pctOf(grossOf(t), a.operatorPayoutPct), ref: t.id });
     }
   }
   const asOfMonth = monthOf(asOf);

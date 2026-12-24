@@ -66,7 +66,8 @@ const DEFS = {
   lime: (d) => [
     { name: 'date', label: 'Payment date', type: 'date', required: true },
     { name: 'weekEnding', label: 'Week ending', type: 'date', hint: 'The work week this payment covers.' },
-    { name: 'amount', label: 'Total Lime payment received', type: 'money', required: true },
+    { name: 'amount', label: 'Paid to you by Lime (after van rental)', type: 'money', required: true, hint: 'The amount that actually reached your account.' },
+    { name: 'vanRental', label: 'Van rental Lime deducted this week', type: 'money', hint: 'Leave blank if Lime didn’t take rental this week. If you pay the rental yourself, record it with + → Van rental instead.' },
     { name: 'accountId', label: 'Paid into', type: 'select', options: accOpts((a) => a.owner === 'van').concat(personalAccs()), required: true },
     ...setAsideFields(d),
     { name: 'b_moves', label: 'Breakdown: bike moves', type: 'money', group: 'more' },
@@ -160,6 +161,15 @@ export function formTypeOf(t) {
   return t.kind;
 }
 
+// Weekly van rental to pre-fill on a Lime payment: from Settings, otherwise the last Lime week's.
+export function limeRentalDefault() {
+  const van = C().businesses.find((b) => b.id === 'van');
+  if (van && van.rentalDeductedByLime === false) return null;
+  if (van?.weeklyRental) return van.weeklyRental;
+  const last = live(S().txns).filter((t) => t.kind === 'biz_income' && t.workType === 'lime_weekly' && t.vanRental).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+  return last?.vanRental || null;
+}
+
 function defaults(type, preset) {
   const d = { date: today() };
   const vanAcc = C().accounts.find((a) => a.owner === 'van' && !a.archived)?.id;
@@ -173,7 +183,7 @@ function defaults(type, preset) {
       break;
     }
     case 'paye': Object.assign(d, { sourceId: C().incomeSources.find((s) => s.type === 'paye')?.id, accountId: cur, classification: 'paye' }); break;
-    case 'lime': Object.assign(d, { businessId: 'van', clientId: 'lime', workType: 'lime_weekly', accountId: vanAcc || cur, releaseToPersonal: true }); break;
+    case 'lime': Object.assign(d, { businessId: 'van', clientId: 'lime', workType: 'lime_weekly', accountId: vanAcc || cur, releaseToPersonal: true, vanRental: limeRentalDefault() }); break;
     case 'biz_income': {
       const b = C().businesses.find((x) => x.id === preset?.businessId) || C().businesses[0];
       Object.assign(d, { businessId: b.id, workType: b.workTypes[0]?.id, accountId: C().accounts.find((a) => a.owner === b.id && !a.archived)?.id || cur, releaseToPersonal: !!b.releaseToPersonal });
@@ -237,7 +247,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
     const main = defs.filter((f) => f.group !== 'more'), more = defs.filter((f) => f.group === 'more');
     const showFiles = ['expense', 'biz_expense', 'paye', 'lime', 'biz_income', 'income', 'tax_payment'].includes(type);
     form.innerHTML = `<div class="errs" role="alert"></div>
-      ${main.map((f) => field(f, d[f.name]) + (f.suggest ? '<button type="button" class="btn sm" data-suggest>Suggest tax set-aside</button><div class="suggest-out muted"></div>' : '')).join('')}
+      ${main.map((f) => field(f, d[f.name]) + (type === 'lime' && f.name === 'vanRental' ? '<p class="lime-sum note"></p>' : '') + (f.suggest ? '<button type="button" class="btn sm" data-suggest>Suggest tax set-aside</button><div class="suggest-out muted"></div>' : '')).join('')}
       ${more.length ? `<details class="more"${more.some((f) => d[f.name] != null && d[f.name] !== '') ? ' open' : ''}><summary>${esc(more[0].groupLabel || 'Optional breakdown')}</summary>${more.map((f) => field(f, d[f.name])).join('')}</details>` : ''}
       ${customFields(FORM_KIND[type], d)}
       ${showFiles && !existing ? `<div class="fld"><label>Evidence <span class="opt">optional</span></label>
@@ -255,7 +265,17 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
     delete values.__files; delete values.__note;
     d = { ...d, ...values };
   };
-  draw();
+  // Lime: show earned − van rental = paid to you, as you type
+  const limeSum = () => {
+    const box = form.querySelector('.lime-sum'); if (!box) return;
+    const { values: v } = readForm(form);
+    const paid = v.amount || 0, rent = v.vanRental || 0;
+    box.innerHTML = paid || rent ? `Lime earnings <b>${E.fmtMoney(paid + rent)}</b> − van rental <b>${E.fmtMoney(rent)}</b> = <b>${E.fmtMoney(paid)}</b> paid to you.<br><small>Earnings count as Van revenue and the rental as a Van expense, so profit and tax are right.</small>` : 'Enter what Lime paid you and the van rental they took.';
+  };
+  const draw0 = draw;
+  const drawAll = () => { draw0(); limeSum(); };
+  drawAll();
+  if (type === 'lime') form.addEventListener('input', limeSum);
 
   form.addEventListener('change', (e) => {
     const name = e.target.name;
@@ -278,6 +298,7 @@ export function openForm(type, { existing = null, preset = null, onSaved = null,
       d.releaseToPersonal = !!b.releaseToPersonal;
     }
     if (def?.rerender || name === 'workType') draw();
+    limeSum();
   });
   form.addEventListener('click', async (e) => {
     if (e.target.closest('[data-suggest]')) {
